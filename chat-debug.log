@@ -1,0 +1,12 @@
+2025-12-03T01:41:19.609Z: Chat POST request: chatId=test-persistence-file-logs, entryId=null, isPrivate=false
+2025-12-03T01:41:19.697Z: Chat insert error: {"code":"22P02","details":null,"hint":null,"message":"invalid input syntax for type uuid: \"test-persistence-file-logs\""}
+2025-12-03T01:41:19.782Z: Error saving user message (pre-stream): {"code":"22P02","details":null,"hint":null,"message":"invalid input syntax for type uuid: \"test-persistence-file-logs\""}
+2025-12-03T01:42:43.661Z: Chat POST request: chatId=123e4567-e89b-12d3-a456-426614174000, entryId=null, isPrivate=false
+2025-12-03T01:42:43.854Z: User message saved successfully
+2025-12-03T01:43:36.911Z: Chat POST request: chatId=123e4567-e89b-12d3-a456-426614174000, entryId=null, isPrivate=false
+2025-12-03T01:43:37.087Z: User message saved successfully
+2025-12-03T01:43:53.830Z: Chat POST request: chatId=0d0158d1-9b52-4c11-944c-716d07a03567, entryId=a2b6346f-2a3a-441a-8ab4-95feca2dd008, isPrivate=false
+2025-12-03T01:43:53.988Z: User message saved successfully
+2025-12-03T20:16:22.559Z: Chat POST request: chatId=56fcbde8-b92f-4422-ade1-150a23cbd2d6, entryId=1a6fd9a3-3bb6-4d1d-af59-7e17641f8fa9, isPrivate=false
+2025-12-03T20:16:22.786Z: User message saved successfully
+2025-12-03T20:16:32.398Z: Chat POST request: chatId=56fcbde8-b92f-4422-ade1-150a23cbd2d6, entryId=1a6fd9a3-3bb6-4d1d-af59-7e17641f8fa9, isPrivate=true
