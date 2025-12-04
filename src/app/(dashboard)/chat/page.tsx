@@ -34,6 +34,7 @@ export default function ChatPage() {
     const [truncatedMessages, setTruncatedMessages] = useState<Set<string>>(new Set())
 
     const scrollRef = useRef<HTMLDivElement>(null)
+    const hasInitialized = useRef(false)
 
     // Toggle message expansion
     const toggleMessageExpansion = (messageId: string) => {
@@ -109,7 +110,7 @@ export default function ChatPage() {
         ]).then(([msgs, entry]) => {
             if (msgs && msgs.length > 0) {
                 setMessages(msgs)
-            } else if (entry && entryId) {
+            } else if (entry && entryId && !hasInitialized.current) {
                 // Add entry content as first user message
                 const entryMessage: ChatMessage = {
                     id: crypto.randomUUID(),
@@ -120,6 +121,8 @@ export default function ChatPage() {
 
                 // Then send the initial greeting to get AI response
                 // Pass the chatId directly to avoid state timing issues
+                // Guard with ref to prevent duplicate calls in React Strict Mode
+                hasInitialized.current = true
                 sendMessage(`I want to talk about my journal entry titled "${entry.title}"`, true, id)
             }
             if (entry) setEntryTitle(entry.title)
