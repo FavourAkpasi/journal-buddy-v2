@@ -190,3 +190,19 @@
 2025-12-04T00:23:27.802Z: Error saving assistant message: {"code":"22P02","details":null,"hint":null,"message":"invalid input syntax for type uuid: \"\""}
 2025-12-04T00:23:28.555Z: Assistant response generated. Length: 713
 2025-12-04T00:23:28.614Z: Assistant message saved successfully
+2025-12-04T18:31:50.429Z: Chat POST request: chatId=9337ff95-433b-4177-8a4e-9b20bab91538, entryId=null, isPrivate=false
+2025-12-04T18:31:50.624Z: User message saved successfully
+2025-12-04T18:31:52.991Z: Assistant response generated. Length: 371
+2025-12-04T18:31:53.094Z: Assistant message saved successfully
+2025-12-04T18:56:10.312Z: Chat POST request: chatId=84d13ce2-2fb5-4c30-b2d7-6ee5824acad5, entryId=956cd856-3200-4c4d-851c-c73a4b61979d, isPrivate=false
+2025-12-04T18:56:10.550Z: Chat POST request: chatId=2abb2648-cb93-45de-9dff-cca457c2d1d2, entryId=956cd856-3200-4c4d-851c-c73a4b61979d, isPrivate=false
+2025-12-04T18:56:10.748Z: User message saved successfully
+2025-12-04T18:56:10.840Z: User message saved successfully
+2025-12-04T18:56:11.047Z: Chat POST request: chatId=2abb2648-cb93-45de-9dff-cca457c2d1d2, entryId=956cd856-3200-4c4d-851c-c73a4b61979d, isPrivate=false
+2025-12-04T18:56:11.288Z: User message saved successfully
+2025-12-04T18:56:12.358Z: Assistant response generated. Length: 253
+2025-12-04T18:56:12.438Z: Assistant response generated. Length: 240
+2025-12-04T18:56:12.448Z: Assistant message saved successfully
+2025-12-04T18:56:12.513Z: Assistant message saved successfully
+2025-12-04T18:56:12.619Z: Assistant response generated. Length: 250
+2025-12-04T18:56:12.689Z: Assistant message saved successfully

@@ -49,7 +49,7 @@ export default function ChatPage() {
     }
 
     // Function to send a message to the API
-    const sendMessage = async (messageContent: string, isInitialGreeting = false) => {
+    const sendMessage = async (messageContent: string, isInitialGreeting = false, providedChatId?: string) => {
         setIsLoading(true)
 
         const userMessage: ChatMessage = {
@@ -64,11 +64,18 @@ export default function ChatPage() {
         }
 
         try {
+            // Use provided chatId or fall back to state, and validate it's not empty
+            const activeChatId = providedChatId || chatId
+            if (!activeChatId) {
+                console.error('Cannot send message: chatId is empty')
+                return
+            }
+
             const res = await fetch('/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    chatId,
+                    chatId: activeChatId,
                     entryId,
                     isPrivate,
                     message: userMessage
@@ -112,7 +119,8 @@ export default function ChatPage() {
                 setMessages([entryMessage])
 
                 // Then send the initial greeting to get AI response
-                sendMessage(`I want to talk about my journal entry titled "${entry.title}"`, true)
+                // Pass the chatId directly to avoid state timing issues
+                sendMessage(`I want to talk about my journal entry titled "${entry.title}"`, true, id)
             }
             if (entry) setEntryTitle(entry.title)
             setIsInitialized(true)
