@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
+import { embed, generateText } from 'ai'
 import { google } from '@ai-sdk/google'
-import { streamText, embed } from 'ai'
 import fs from 'fs'
 import path from 'path'
 
@@ -12,7 +12,7 @@ function logToFile(message: string) {
 }
 
 export async function POST(req: Request) {
-    const { messages, chatId, entryId, isPrivate } = await req.json()
+    const { message, chatId, entryId, isPrivate } = await req.json()
     const supabase = await createClient()
 
     const { data: { user } } = await supabase.auth.getUser()
@@ -21,8 +21,7 @@ export async function POST(req: Request) {
         return new Response('Unauthorized', { status: 401 })
     }
 
-    // Get the last message content
-    const lastMessage = messages[messages.length - 1].content
+    const userMessage = message.content
 
     let context = ''
 
@@ -40,20 +39,24 @@ export async function POST(req: Request) {
         }
     } else {
         // Otherwise, perform RAG search
-        const { embedding } = await embed({
-            model: google.textEmbeddingModel('text-embedding-004') as any,
-            value: lastMessage,
-        })
+        try {
+            const { embedding } = await embed({
+                model: google.textEmbeddingModel('text-embedding-004') as any,
+                value: userMessage,
+            })
 
-        const { data: documents } = await supabase.rpc('match_documents', {
-            query_embedding: embedding,
-            match_threshold: 0.5,
-            match_count: 5,
-        })
+            const { data: documents } = await supabase.rpc('match_documents', {
+                query_embedding: embedding,
+                match_threshold: 0.5,
+                match_count: 5,
+            })
 
-        context = documents
-            ?.map((doc: any) => `Title: ${doc.title}\nContent: ${doc.content}`)
-            .join('\n\n') || ''
+            context = documents
+                ?.map((doc: any) => `Title: ${doc.title}\nContent: ${doc.content}`)
+                .join('\n\n') || ''
+        } catch (error) {
+            logToFile(`RAG search error: ${JSON.stringify(error)}`)
+        }
     }
 
     const systemPrompt = `You are JournalBuddy, a friendly and empathetic AI journaling companion. 
@@ -82,39 +85,54 @@ export async function POST(req: Request) {
 
         if (chatError && chatError.code !== '23505') logToFile(`Chat insert error: ${JSON.stringify(chatError)}`)
 
-        // Check if chat exists (if insert failed due to conflict)
-        // Actually, if conflict, it exists.
-        // But we need to be sure before inserting message.
-        // Let's assume it exists if insert failed with 23505 (unique violation).
-
         // Save user message
         const { error: msgError } = await supabase.from('messages').insert({
             chat_id: chatId,
             role: 'user',
-            content: lastMessage,
+            content: userMessage,
         })
-        if (msgError) logToFile(`Error saving user message (pre-stream): ${JSON.stringify(msgError)}`)
+        if (msgError) logToFile(`Error saving user message: ${JSON.stringify(msgError)}`)
         else logToFile('User message saved successfully')
     }
 
-    const result = await streamText({
-        model: google('gemini-1.5-pro-latest') as any,
-        system: systemPrompt,
-        messages,
-        onFinish: async ({ text }) => {
-            if (isPrivate) return
+    // Debug logs
+    console.log("------------------------------------------------");
+    console.log("Chat API - Checking Key:", !!process.env.GOOGLE_GENERATIVE_AI_API_KEY);
+    console.log("------------------------------------------------");
 
-            console.log('onFinish called. Text length:', text.length)
+    try {
+        // FIX: Use Vercel AI SDK instead of @google/generative-ai
+        const { text: assistantMessage } = await generateText({
+            model: google('gemini-2.5-flash'),
+            system: systemPrompt,
+            prompt: userMessage,
+        })
 
-            // Save assistant message
+        logToFile(`Assistant response generated. Length: ${assistantMessage.length}`)
+
+        // Save assistant message if not private
+        if (!isPrivate) {
             const { error: msgError2 } = await supabase.from('messages').insert({
                 chat_id: chatId,
                 role: 'assistant',
-                content: text,
+                content: assistantMessage,
             })
-            if (msgError2) console.error('Error saving assistant message:', msgError2)
-        },
-    })
+            if (msgError2) {
+                logToFile(`Error saving assistant message: ${JSON.stringify(msgError2)}`)
+            } else {
+                logToFile('Assistant message saved successfully')
+            }
+        }
 
-    return result.toDataStreamResponse()
+        return Response.json({
+            assistantMessage: {
+                id: crypto.randomUUID(),
+                role: 'assistant',
+                content: assistantMessage
+            }
+        })
+    } catch (error: any) {
+        logToFile(`Error generating response: ${JSON.stringify(error)}`)
+        return Response.json({ error: error.message }, { status: 500 })
+    }
 }

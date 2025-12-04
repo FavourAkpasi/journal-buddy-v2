@@ -47,6 +47,11 @@ const items = [
         icon: Book,
     },
     {
+        title: 'Discussions',
+        url: '/discussions',
+        icon: MessageSquare,
+    },
+    {
         title: 'Inspirations',
         url: '/inspirations',
         icon: Sparkles,

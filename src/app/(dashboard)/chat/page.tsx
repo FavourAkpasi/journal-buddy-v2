@@ -1,19 +1,23 @@
 'use client'
 
-import { useChat } from 'ai/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Send, Bot, User } from 'lucide-react'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Send, Bot, ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 
-import { getChatMessages } from './actions'
+import { getChatMessages, getEntryById } from './actions'
+
+type ChatMessage = {
+    id: string
+    role: 'user' | 'assistant'
+    content: string
+}
 
 export default function ChatPage() {
     const searchParams = useSearchParams()
@@ -21,52 +25,130 @@ export default function ChatPage() {
     const entryId = searchParams.get('entryId')
     const [chatId, setChatId] = useState<string>('')
     const [isPrivate, setIsPrivate] = useState(false)
+    const [entryTitle, setEntryTitle] = useState<string | null>(null)
+    const [messages, setMessages] = useState<ChatMessage[]>([])
+    const [isInitialized, setIsInitialized] = useState(false)
+    const [input, setInput] = useState('')
+    const [isLoading, setIsLoading] = useState(false)
+    const [expandedMessages, setExpandedMessages] = useState<Set<string>>(new Set())
+    const [truncatedMessages, setTruncatedMessages] = useState<Set<string>>(new Set())
 
-    const { messages, input, handleInputChange, handleSubmit, isLoading, setMessages } = useChat({
-        body: {
-            chatId,
-            entryId,
-            isPrivate,
-        },
-        // Optional: Load initial messages if we were to fetch them
-    })
+    const scrollRef = useRef<HTMLDivElement>(null)
 
+    // Toggle message expansion
+    const toggleMessageExpansion = (messageId: string) => {
+        setExpandedMessages(prev => {
+            const newSet = new Set(prev)
+            if (newSet.has(messageId)) {
+                newSet.delete(messageId)
+            } else {
+                newSet.add(messageId)
+            }
+            return newSet
+        })
+    }
+
+    // Function to send a message to the API
+    const sendMessage = async (messageContent: string, isInitialGreeting = false) => {
+        setIsLoading(true)
+
+        const userMessage: ChatMessage = {
+            id: crypto.randomUUID(),
+            role: 'user',
+            content: messageContent
+        }
+
+        // Only add user message to UI if it's not the initial greeting
+        if (!isInitialGreeting) {
+            setMessages((prev) => [...prev, userMessage])
+        }
+
+        try {
+            const res = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    chatId,
+                    entryId,
+                    isPrivate,
+                    message: userMessage
+                })
+            })
+            const data = await res.json()
+            if (data?.assistantMessage) {
+                setMessages((prev) => [...prev, data.assistantMessage])
+            }
+        } catch (err) {
+            console.error('Failed to send message:', err)
+        } finally {
+            setIsLoading(false)
+        }
+    }
+
+    // Initialize chatId and load initial messages + entry title
     useEffect(() => {
-        // Initialize chatId from URL or generate new one
         const id = searchParams.get('chatId') || crypto.randomUUID()
         setChatId(id)
 
-        // Update URL if not present
         if (!searchParams.get('chatId')) {
             const params = new URLSearchParams(searchParams.toString())
             params.set('chatId', id)
             router.replace(`/chat?${params.toString()}`)
         }
 
-        // Load existing messages
-        if (id) {
-            getChatMessages(id).then((msgs) => {
-                if (msgs && msgs.length > 0) {
-                    setMessages(msgs as any)
+        Promise.all([
+            getChatMessages(id),
+            entryId ? getEntryById(entryId) : Promise.resolve(null)
+        ]).then(([msgs, entry]) => {
+            if (msgs && msgs.length > 0) {
+                setMessages(msgs)
+            } else if (entry && entryId) {
+                // Add entry content as first user message
+                const entryMessage: ChatMessage = {
+                    id: crypto.randomUUID(),
+                    role: 'user',
+                    content: entry.content
                 }
-            })
-        }
-    }, [searchParams, router, setMessages])
+                setMessages([entryMessage])
 
-    const scrollRef = useRef<HTMLDivElement>(null)
+                // Then send the initial greeting to get AI response
+                sendMessage(`I want to talk about my journal entry titled "${entry.title}"`, true)
+            }
+            if (entry) setEntryTitle(entry.title)
+            setIsInitialized(true)
+        })
+    }, [searchParams, router, entryId])
 
+    // Scroll to bottom on new messages
     useEffect(() => {
         if (scrollRef.current) {
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight
         }
-    }, [messages])
+    }, [messages, isLoading])
 
-    if (!chatId) return null // Wait for hydration
+    // Submit message handler
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!input.trim() || isLoading) return
+
+        const messageContent = input
+        setInput('')
+        await sendMessage(messageContent)
+    }
+
+    if (!chatId || !isInitialized) return null
 
     return (
         <div className="h-[calc(100vh-8rem)] flex flex-col space-y-4">
             <div className="flex items-center justify-between">
-                <h1 className="text-3xl font-bold">Chat with JournalBuddy</h1>
+                <div>
+                    <h1 className="text-3xl font-bold">Chat with JournalBuddy</h1>
+                    {entryTitle && (
+                        <p className="text-sm text-muted-foreground mt-1">
+                            Discussing: <span className="font-medium">{entryTitle}</span>
+                        </p>
+                    )}
+                </div>
                 <div className="flex items-center space-x-2">
                     <Switch
                         id="private-mode"
@@ -81,49 +163,92 @@ export default function ChatPage() {
                 <CardContent className="flex-1 p-4 overflow-hidden">
                     <ScrollArea className="h-full pr-4" ref={scrollRef}>
                         <div className="space-y-4">
-                            {messages.length === 0 && (
+                            {messages.length === 0 && !isLoading && (
                                 <div className="text-center text-muted-foreground py-12">
                                     <Bot className="mx-auto h-12 w-12 mb-4 opacity-50" />
-                                    <p>Hello! I'm JournalBuddy. How are you feeling today?</p>
-                                    {isPrivate && <p className="text-xs text-muted-foreground mt-2">(Private Mode: Chat will not be saved)</p>}
+                                    <p>
+                                        Hello! I'm JournalBuddy.{' '}
+                                        {entryTitle
+                                            ? `Let's talk about "${entryTitle}".`
+                                            : 'How are you feeling today?'}
+                                    </p>
+                                    {isPrivate && (
+                                        <p className="text-xs text-muted-foreground mt-2">
+                                            (Private Mode: Chat will not be saved)
+                                        </p>
+                                    )}
                                 </div>
                             )}
-                            {messages.map((m) => (
-                                <div
-                                    key={m.id}
-                                    className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'
-                                        }`}
-                                >
-                                    {m.role === 'assistant' && (
-                                        <Avatar className="h-8 w-8">
-                                            <AvatarFallback>JB</AvatarFallback>
-                                        </Avatar>
-                                    )}
+
+                            {messages.map((m) => {
+                                const isExpanded = expandedMessages.has(m.id)
+                                const isUserMessage = m.role === 'user'
+                                const isTruncated = truncatedMessages.has(m.id)
+
+                                return (
                                     <div
-                                        className={`rounded-lg px-4 py-2 max-w-[80%] ${m.role === 'user'
-                                            ? 'bg-primary text-primary-foreground'
-                                            : 'bg-muted'
-                                            }`}
+                                        key={m.id}
+                                        className={`flex gap-3 ${isUserMessage ? 'justify-end' : 'justify-start'}`}
                                     >
-                                        <div className="text-sm whitespace-pre-wrap">{m.content}</div>
+                                        {m.role === 'assistant' && (
+                                            <Avatar className="h-8 w-8">
+                                                <AvatarFallback>JB</AvatarFallback>
+                                            </Avatar>
+                                        )}
+                                        <div
+                                            className={`rounded-lg px-4 py-2 max-w-[80%] ${isUserMessage
+                                                ? 'bg-primary text-primary-foreground cursor-pointer'
+                                                : 'bg-muted'
+                                                }`}
+                                            onClick={() => isUserMessage && toggleMessageExpansion(m.id)}
+                                        >
+                                            <div
+                                                ref={(el) => {
+                                                    if (el && isUserMessage && !isExpanded) {
+                                                        // Check if content is actually being clamped
+                                                        const isClamped = el.scrollHeight > el.clientHeight
+                                                        if (isClamped && !isTruncated) {
+                                                            setTruncatedMessages(prev => new Set(prev).add(m.id))
+                                                        } else if (!isClamped && isTruncated) {
+                                                            setTruncatedMessages(prev => {
+                                                                const newSet = new Set(prev)
+                                                                newSet.delete(m.id)
+                                                                return newSet
+                                                            })
+                                                        }
+                                                    }
+                                                }}
+                                                className={`text-sm whitespace-pre-wrap prose prose-sm dark:prose-invert ${isUserMessage && !isExpanded ? 'line-clamp-4' : ''
+                                                    }`}
+                                                dangerouslySetInnerHTML={{ __html: m.content }}
+                                            />
+                                            {isUserMessage && !isExpanded && isTruncated && (
+                                                <div className="flex items-center justify-center mt-1 text-xs opacity-70">
+                                                    <ChevronDown className="h-3 w-3" />
+                                                    <span className="ml-1">Click to expand</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                        {m.role === 'user' && (
+                                            <Avatar className="h-8 w-8">
+                                                <AvatarFallback>Me</AvatarFallback>
+                                            </Avatar>
+                                        )}
                                     </div>
-                                    {m.role === 'user' && (
-                                        <Avatar className="h-8 w-8">
-                                            <AvatarFallback>Me</AvatarFallback>
-                                        </Avatar>
-                                    )}
-                                </div>
-                            ))}
+                                )
+                            })}
+
+                            {/* Loading indicator */}
                             {isLoading && (
                                 <div className="flex gap-3 justify-start">
                                     <Avatar className="h-8 w-8">
                                         <AvatarFallback>JB</AvatarFallback>
                                     </Avatar>
-                                    <div className="bg-muted rounded-lg px-4 py-2">
-                                        <div className="flex gap-1">
-                                            <span className="animate-bounce">.</span>
-                                            <span className="animate-bounce delay-100">.</span>
-                                            <span className="animate-bounce delay-200">.</span>
+                                    <div className="rounded-lg px-4 py-2 bg-muted">
+                                        <div className="flex gap-1 items-center">
+                                            <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                                            <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                                            <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                                         </div>
                                     </div>
                                 </div>
@@ -131,15 +256,17 @@ export default function ChatPage() {
                         </div>
                     </ScrollArea>
                 </CardContent>
+
                 <CardFooter className="p-4 pt-0">
                     <form onSubmit={handleSubmit} className="flex w-full gap-2">
                         <Input
                             value={input}
-                            onChange={handleInputChange}
+                            onChange={(e) => setInput(e.target.value)}
                             placeholder="Type your message..."
                             className="flex-1"
+                            disabled={isLoading}
                         />
-                        <Button type="submit" disabled={isLoading || !input.trim()}>
+                        <Button type="submit" disabled={!input.trim() || isLoading}>
                             <Send className="h-4 w-4" />
                             <span className="sr-only">Send</span>
                         </Button>

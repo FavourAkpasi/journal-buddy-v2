@@ -1,18 +1,26 @@
 'use client'
 
-import { Button } from '@/components/ui/button'
+import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { deleteEntry } from './actions'
 import { toast } from 'sonner'
-import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 
-export function DeleteEntryButton({ id }: { id: string }) {
+export function DeleteEntryButton({ id, title }: { id: string; title?: string }) {
     const [isDeleting, setIsDeleting] = useState(false)
 
-    async function onDelete() {
-        if (!confirm('Are you sure you want to delete this entry?')) return
-
+    async function handleDelete() {
         setIsDeleting(true)
         const result = await deleteEntry(id)
         setIsDeleting(false)
@@ -20,13 +28,34 @@ export function DeleteEntryButton({ id }: { id: string }) {
         if (result.error) {
             toast.error(result.error)
         } else {
-            toast.success(result.success)
+            toast.success('Entry deleted successfully')
         }
     }
 
     return (
-        <Button variant="ghost" size="sm" onClick={onDelete} disabled={isDeleting} className="text-destructive hover:text-destructive hover:bg-destructive/10">
-            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-        </Button>
+        <AlertDialog>
+            <AlertDialogTrigger asChild>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isDeleting}
+                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                >
+                    <Trash2 className="h-4 w-4" />
+                </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Entry</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Are you sure you want to delete {title ? `"${title}"` : 'this entry'}? This action cannot be undone.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     )
 }

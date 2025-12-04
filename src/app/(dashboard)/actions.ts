@@ -28,7 +28,7 @@ export async function createEntry(formData: FormData) {
             value: `${title}\n\n${plainText}`,
         })
 
-        const { error } = await supabase
+        const { data: insertedEntry, error } = await supabase
             .from('entries')
             .insert({
                 user_id: user.id,
@@ -36,6 +36,8 @@ export async function createEntry(formData: FormData) {
                 content, // HTML content
                 embedding,
             })
+            .select('id')
+            .single()
 
         if (error) {
             console.error('Supabase error:', error)
@@ -44,7 +46,7 @@ export async function createEntry(formData: FormData) {
 
         revalidatePath('/')
         revalidatePath('/entries')
-        return { success: 'Entry created successfully' }
+        return { success: 'Entry created successfully', entryId: insertedEntry.id }
     } catch (error) {
         console.error('Embedding error:', error)
         return { error: 'Failed to process entry. Please try again.' }

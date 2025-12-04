@@ -30,6 +30,7 @@ export function EditEntryForm({ entry }: { entry: any }) {
 
         setIsLoading(true)
         formData.append('id', entry.id)
+        formData.append('title', title)
         formData.append('content', content)
         // If user didn't touch editor, plainText might be empty. 
         // Ideally we should extract it from content or just use what we have.

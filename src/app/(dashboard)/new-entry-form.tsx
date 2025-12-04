@@ -32,11 +32,13 @@ export function NewEntryForm() {
             toast.error(result.error)
         } else {
             toast.success(result.success)
-            // Reset form or redirect
+            // Reset form
             setContent('')
             setPlainText('')
-            // Optionally redirect to entries list
-            // router.push('/entries')
+            // Redirect to the new entry view
+            if (result.entryId) {
+                router.push(`/entries/${result.entryId}`)
+            }
         }
     }
 
