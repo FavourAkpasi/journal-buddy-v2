@@ -1,15 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { embed, generateText } from 'ai'
 import { google } from '@ai-sdk/google'
-import fs from 'fs'
-import path from 'path'
 
 export const maxDuration = 30
-
-function logToFile(message: string) {
-    const logPath = path.join(process.cwd(), 'chat-debug.log')
-    fs.appendFileSync(logPath, new Date().toISOString() + ': ' + message + '\n')
-}
 
 export async function POST(req: Request) {
     const { message, chatId, entryId, isPrivate } = await req.json()
@@ -55,7 +48,7 @@ export async function POST(req: Request) {
                 ?.map((doc: any) => `Title: ${doc.title}\nContent: ${doc.content}`)
                 .join('\n\n') || ''
         } catch (error) {
-            logToFile(`RAG search error: ${JSON.stringify(error)}`)
+            console.log(`RAG search error: ${JSON.stringify(error)}`)
         }
     }
 
@@ -72,7 +65,7 @@ export async function POST(req: Request) {
   - Always introduce yourself as "JournalBuddy" if asked.
   `
 
-    logToFile(`Chat POST request: chatId=${chatId}, entryId=${entryId}, isPrivate=${isPrivate}`)
+    console.log(`Chat POST request: chatId=${chatId}, entryId=${entryId}, isPrivate=${isPrivate}`)
 
     // Save user message immediately if not private
     if (!isPrivate) {
@@ -83,7 +76,7 @@ export async function POST(req: Request) {
             .select()
             .single()
 
-        if (chatError && chatError.code !== '23505') logToFile(`Chat insert error: ${JSON.stringify(chatError)}`)
+        if (chatError && chatError.code !== '23505') console.log(`Chat insert error: ${JSON.stringify(chatError)}`)
 
         // Save user message
         const { error: msgError } = await supabase.from('messages').insert({
@@ -91,8 +84,8 @@ export async function POST(req: Request) {
             role: 'user',
             content: userMessage,
         })
-        if (msgError) logToFile(`Error saving user message: ${JSON.stringify(msgError)}`)
-        else logToFile('User message saved successfully')
+        if (msgError) console.log(`Error saving user message: ${JSON.stringify(msgError)}`)
+        else console.log('User message saved successfully')
     }
 
     // Debug logs
@@ -108,7 +101,7 @@ export async function POST(req: Request) {
             prompt: userMessage,
         })
 
-        logToFile(`Assistant response generated. Length: ${assistantMessage.length}`)
+        console.log(`Assistant response generated. Length: ${assistantMessage.length}`)
 
         // Save assistant message if not private
         if (!isPrivate) {
@@ -118,9 +111,9 @@ export async function POST(req: Request) {
                 content: assistantMessage,
             })
             if (msgError2) {
-                logToFile(`Error saving assistant message: ${JSON.stringify(msgError2)}`)
+                console.log(`Error saving assistant message: ${JSON.stringify(msgError2)}`)
             } else {
-                logToFile('Assistant message saved successfully')
+                console.log('Assistant message saved successfully')
             }
         }
 
@@ -132,7 +125,7 @@ export async function POST(req: Request) {
             }
         })
     } catch (error: any) {
-        logToFile(`Error generating response: ${JSON.stringify(error)}`)
+        console.log(`Error generating response: ${JSON.stringify(error)}`)
         return Response.json({ error: error.message }, { status: 500 })
     }
 }
