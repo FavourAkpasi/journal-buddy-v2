@@ -129,6 +129,12 @@ data flows through the app.
   `@ai-sdk/google` so no test ever calls Gemini.
 - Coverage thresholds in `vitest.config.mts` are a floor set just under current
   coverage — raise them when you add tests; never lower them to get green.
+- **Database**: `supabase/__tests__/` loads the real `supabase/schema.sql`
+  (and migrations) into PGlite — in-memory Postgres + pgvector — via
+  `createTestDatabase()` from `@tests/integration/postgres`, which stubs
+  `auth.users`, `auth.uid()` and the `authenticated` role. Use `asUser(id, fn)`
+  to run with RLS on. `@electric-sql/pglite` and `-pgvector` are pinned to
+  matching exact versions — bump them together.
 - No E2E (Playwright) yet.
 
 ## Quality gates

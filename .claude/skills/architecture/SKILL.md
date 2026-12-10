@@ -50,7 +50,13 @@ Auth) and Google Gemini via the Vercel AI SDK.
 - RLS on all four tables: users can only touch their own rows (messages via
   their chat).
 - `match_documents(query_embedding, match_threshold, match_count)` — cosine
-  similarity search over `entries`, ordered by distance.
+  similarity search over the **caller's** entries (`user_id = auth.uid()`, on
+  top of RLS), skipping entries without an embedding, best match first.
+- `handle_new_user` (security definer, pinned `search_path`) +
+  `on_auth_user_created` trigger create the `profiles` row on signup.
+- `supabase/schema.sql` is the full schema for a **new** project;
+  `supabase/migrations/*.sql` are idempotent changes for the **existing**
+  database, run in the Supabase SQL editor.
 
 ## Entry write path
 
@@ -109,8 +115,10 @@ prompts.
 
 ## Adding a feature that touches data
 
-1. Schema change → edit `supabase/schema.sql` (tables + RLS policies) and apply
-   it in the Supabase SQL editor.
+1. Schema change → update `supabase/schema.sql` (tables + RLS policies) **and**
+   add an idempotent `supabase/migrations/<timestamp>_<name>.sql` for the live
+   database; test both in `supabase/__tests__/schema.test.ts` (PGlite); run the
+   migration in the Supabase SQL editor after merge.
 2. Server action in the route's `actions.ts`: `getUser()` guard, user-scoped
    query, `revalidatePath`, return `{ success } | { error }`.
 3. Client component calls the action, toasts the result.
