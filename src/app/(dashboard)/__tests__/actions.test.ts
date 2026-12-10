@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { createSupabaseMock, formDataOf } from "@tests/integration"
 
 import { embedEntry } from "@/lib/ai/embeddings"
+import { reportError } from "@/lib/report-error"
 import { createClient } from "@/lib/supabase/server"
 
 import { createEntry } from "../actions"
@@ -12,6 +13,7 @@ import { createEntry } from "../actions"
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/ai/embeddings", () => ({ embedEntry: vi.fn() }))
+vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }))
 
 const VECTOR = Array.from({ length: 768 }, (_, i) => i / 768)
 
@@ -29,7 +31,7 @@ const useSupabase = (options?: Parameters<typeof createSupabaseMock>[0]) => {
 
 describe("createEntry", () => {
   beforeEach(() => {
-    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(reportError).mockClear()
     vi.mocked(embedEntry).mockResolvedValue(VECTOR)
   })
 
@@ -98,6 +100,10 @@ describe("createEntry", () => {
     expect(await createEntry(formDataOf(validEntry))).toEqual({
       error: "db down",
     })
+    expect(reportError).toHaveBeenCalledWith(
+      { message: "db down" },
+      { action: "entries.create" }
+    )
   })
 
   it("returns a friendly error when embedding fails", async () => {
@@ -106,6 +112,9 @@ describe("createEntry", () => {
 
     expect(await createEntry(formDataOf(validEntry))).toEqual({
       error: "Failed to process entry. Please try again.",
+    })
+    expect(reportError).toHaveBeenCalledWith(new Error("quota"), {
+      action: "entries.create",
     })
   })
 })

@@ -1,42 +1,69 @@
-'use server'
+"use server"
 
-import { createClient } from '@/lib/supabase/server'
-import { revalidatePath } from 'next/cache'
+import { revalidatePath } from "next/cache"
 
-export async function updateProfile(formData: FormData) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+import { sanitizeHobbies } from "@/lib/hobbies"
+import { reportError } from "@/lib/report-error"
+import { createClient } from "@/lib/supabase/server"
 
-    if (!user) {
-        return { error: 'Not authenticated' }
+const MIN_AGE = 1
+const MAX_AGE = 120
+
+/** "" → null; a whole number in range → it; anything else → undefined (invalid). */
+const parseAge = (value: FormDataEntryValue | null) => {
+  const text = typeof value === "string" ? value.trim() : ""
+  if (!text) return null
+  const age = Number(text)
+  if (!Number.isInteger(age) || age < MIN_AGE || age > MAX_AGE) return undefined
+  return age
+}
+
+export const updateProfile = async (formData: FormData) => {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    return { error: "Not authenticated" }
+  }
+
+  const fullName = ((formData.get("fullName") as string | null) ?? "").trim()
+  const age = parseAge(formData.get("age"))
+  // One `hobbies` field per hobby (the form's hidden inputs).
+  const hobbies = sanitizeHobbies(
+    formData.getAll("hobbies").filter((h): h is string => typeof h === "string")
+  )
+
+  if (age === undefined) {
+    return {
+      error: `Age must be a whole number from ${MIN_AGE} to ${MAX_AGE}.`,
     }
+  }
 
-    const fullName = formData.get('fullName') as string
-    const age = formData.get('age') as string
-    const hobbies = formData.get('hobbies') as string
+  // The sidebar reads the name from the auth user's metadata.
+  const { error: metadataError } = await supabase.auth.updateUser({
+    data: { full_name: fullName },
+  })
+  if (metadataError) {
+    reportError(metadataError, { action: "profile.update_metadata" })
+  }
 
-    // Update auth metadata (optional, but good for sync)
-    await supabase.auth.updateUser({
-        data: { full_name: fullName }
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      full_name: fullName,
+      preferences: { age, hobbies },
+      updated_at: new Date().toISOString(),
     })
+    .eq("id", user.id)
 
-    // Update profiles table
-    const { error } = await supabase
-        .from('profiles')
-        .update({
-            full_name: fullName,
-            preferences: {
-                age: age ? parseInt(age) : null,
-                hobbies: hobbies ? hobbies.split(',').map(h => h.trim()) : []
-            },
-            updated_at: new Date().toISOString(),
-        })
-        .eq('id', user.id)
+  if (error) {
+    reportError(error, { action: "profile.update" })
+    return { error: error.message }
+  }
 
-    if (error) {
-        return { error: error.message }
-    }
-
-    revalidatePath('/profile')
-    return { success: 'Profile updated successfully' }
+  // The whole dashboard layout, so the sidebar picks up a new name.
+  revalidatePath("/", "layout")
+  return { success: "Profile updated successfully" }
 }

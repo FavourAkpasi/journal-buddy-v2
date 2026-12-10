@@ -16,14 +16,20 @@ const user = {
   user_metadata: { full_name: "Ada" },
 } as unknown as User
 
-const renderAt = (pathname: string) => {
+const renderAt = (pathname: string, asUser: User = user) => {
   navigation.pathname = pathname
   return renderWithProviders(
     <SidebarProvider>
-      <AppSidebar user={user} />
+      <AppSidebar user={asUser} />
     </SidebarProvider>
   )
 }
+
+const userNamed = (fullName?: string) =>
+  ({
+    email: "ada@example.com",
+    user_metadata: fullName === undefined ? {} : { full_name: fullName },
+  }) as unknown as User
 
 const activeLinks = () =>
   screen
@@ -60,5 +66,34 @@ describe("AppSidebar", () => {
       "data-active",
       "false"
     )
+  })
+
+  describe("user menu", () => {
+    it.each([
+      ["ada", "A"],
+      ["ada lovelace", "AL"],
+      ["Ada King Lovelace", "AK"],
+    ])(
+      "shows initials for %j instead of a fixed placeholder",
+      (name, initials) => {
+        renderAt("/", userNamed(name))
+
+        expect(screen.getByText(initials)).toBeInTheDocument()
+        expect(screen.queryByText("JB")).not.toBeInTheDocument()
+      }
+    )
+
+    it("capitalises the first letter of the name", () => {
+      renderAt("/", userNamed("ada lovelace"))
+
+      expect(screen.getByText("Ada lovelace")).toBeInTheDocument()
+    })
+
+    it("falls back to 'User' and the email's initial without a name", () => {
+      renderAt("/", userNamed())
+
+      expect(screen.getByText("User")).toBeInTheDocument()
+      expect(screen.getByText("A")).toBeInTheDocument()
+    })
   })
 })

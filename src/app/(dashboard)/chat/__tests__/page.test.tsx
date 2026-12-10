@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { toast } from "sonner"
 
 import { renderWithProviders, screen, waitFor } from "@tests/integration"
+
+import { reportError } from "@/lib/report-error"
 
 import { getChatMessages, getEntryById } from "../actions"
 import ChatPage from "../page"
@@ -20,6 +23,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => navigation.params,
   useRouter: () => navigation.router,
 }))
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }))
+vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }))
 vi.mock("../actions", () => ({
   getChatMessages: vi.fn(),
   getEntryById: vi.fn(),
@@ -34,6 +39,7 @@ describe("ChatPage", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock)
     fetchMock.mockResolvedValue({
+      ok: true,
       json: async () => ({
         assistantMessage: { id: "a1", role: "assistant", content: "Hi there" },
       }),
@@ -115,6 +121,52 @@ describe("ChatPage", () => {
     expect(postedBodies()[0]).toMatchObject({
       chatId: "c3",
       message: { content: "Feeling better" },
+    })
+  })
+
+  describe("when a reply fails", () => {
+    const sendMessage = async () => {
+      navigation.params = new URLSearchParams("chatId=c4")
+      const { user } = renderWithProviders(<ChatPage />)
+      await user.type(
+        await screen.findByPlaceholderText("Type your message..."),
+        "Hello?"
+      )
+      await user.click(screen.getByRole("button", { name: "Send" }))
+    }
+
+    it("shows the route's error instead of failing silently", async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        json: async () => ({ error: "JournalBuddy couldn't reply right now." }),
+      })
+
+      await sendMessage()
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "JournalBuddy couldn't reply right now."
+        )
+      )
+      expect(screen.getByRole("button", { name: "Send" })).not.toHaveAttribute(
+        "aria-busy"
+      )
+    })
+
+    it("reports a network failure and tells the user", async () => {
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"))
+
+      await sendMessage()
+
+      await waitFor(() =>
+        expect(reportError).toHaveBeenCalledWith(
+          new TypeError("Failed to fetch"),
+          { action: "chat.send" }
+        )
+      )
+      expect(toast.error).toHaveBeenCalledWith(
+        "Couldn't reach JournalBuddy. Check your connection and try again."
+      )
     })
   })
 })

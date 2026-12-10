@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
+import { reportError } from '@/lib/report-error'
+import { toast } from 'sonner'
 
 import { getChatMessages, getEntryById } from './actions'
 
@@ -70,7 +72,9 @@ export default function ChatPage() {
             // Use provided chatId or fall back to state, and validate it's not empty
             const activeChatId = providedChatId || chatId
             if (!activeChatId) {
-                console.error('Cannot send message: chatId is empty')
+                reportError(new Error('Cannot send message: chatId is empty'), {
+                    action: 'chat.send',
+                })
                 return
             }
 
@@ -84,12 +88,19 @@ export default function ChatPage() {
                     message: userMessage
                 })
             })
+            if (!res.ok) {
+                // The route reports its own failures to Sentry.
+                const failure = await res.json().catch(() => null)
+                toast.error(failure?.error ?? "JournalBuddy couldn't reply right now. Please try again.")
+                return
+            }
             const data = await res.json()
             if (data?.assistantMessage) {
                 setMessages((prev) => [...prev, data.assistantMessage])
             }
-        } catch (err) {
-            console.error('Failed to send message:', err)
+        } catch (error) {
+            reportError(error, { action: 'chat.send' })
+            toast.error("Couldn't reach JournalBuddy. Check your connection and try again.")
         } finally {
             setIsLoading(false)
         }

@@ -14,8 +14,6 @@ export async function getChatMessages(chatId: string) {
         .eq('chat_id', chatId)
         .order('created_at', { ascending: true })
 
-    console.log(`Fetched ${data?.length} messages for chat ${chatId}`)
-
     // Transform database messages to match useChat format
     return data?.map((msg) => ({
         id: msg.id,

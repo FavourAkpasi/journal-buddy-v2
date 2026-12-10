@@ -2,13 +2,16 @@ import { createClient } from '@/lib/supabase/server'
 import { generateText } from 'ai'
 import { google } from '@ai-sdk/google'
 import { embedQuery } from '@/lib/ai/embeddings'
+import { reportError } from '@/lib/report-error'
 import type { MatchedDocument } from '@/types/database'
 
 export const maxDuration = 30
 
 export async function POST(req: Request) {
-    const { message, chatId, entryId, isPrivate } = await req.json()
-    const supabase = await createClient()
+    const [{ message, chatId, entryId, isPrivate }, supabase] = await Promise.all([
+        req.json(),
+        createClient(),
+    ])
 
     const { data: { user } } = await supabase.auth.getUser()
 
@@ -47,7 +50,8 @@ export async function POST(req: Request) {
                 ?.map((doc: MatchedDocument) => `Title: ${doc.title}\nContent: ${doc.content}`)
                 .join('\n\n') || ''
         } catch (error) {
-            console.log(`RAG search error: ${JSON.stringify(error)}`)
+            // Answer without past entries rather than failing the chat.
+            reportError(error, { action: 'chat.rag' })
         }
     }
 
@@ -64,8 +68,6 @@ export async function POST(req: Request) {
   - Always introduce yourself as "JournalBuddy" if asked.
   `
 
-    console.log(`Chat POST request: chatId=${chatId}, entryId=${entryId}, isPrivate=${isPrivate}`)
-
     // Save user message immediately if not private
     if (!isPrivate) {
         // Ensure chat exists
@@ -75,7 +77,10 @@ export async function POST(req: Request) {
             .select()
             .single()
 
-        if (chatError && chatError.code !== '23505') console.log(`Chat insert error: ${JSON.stringify(chatError)}`)
+        // 23505 = the chat already exists, which is expected after the first message.
+        if (chatError && chatError.code !== '23505') {
+            reportError(chatError, { action: 'chat.create' })
+        }
 
         // Save user message
         const { error: msgError } = await supabase.from('messages').insert({
@@ -83,24 +88,15 @@ export async function POST(req: Request) {
             role: 'user',
             content: userMessage,
         })
-        if (msgError) console.log(`Error saving user message: ${JSON.stringify(msgError)}`)
-        else console.log('User message saved successfully')
+        if (msgError) reportError(msgError, { action: 'chat.save_user_message' })
     }
 
-    // Debug logs
-    console.log("------------------------------------------------");
-    console.log("Chat API - Checking Key:", !!process.env.GOOGLE_GENERATIVE_AI_API_KEY);
-    console.log("------------------------------------------------");
-
     try {
-        // FIX: Use Vercel AI SDK instead of @google/generative-ai
         const { text: assistantMessage } = await generateText({
             model: google('gemini-2.5-flash'),
             system: systemPrompt,
             prompt: userMessage,
         })
-
-        console.log(`Assistant response generated. Length: ${assistantMessage.length}`)
 
         // Save assistant message if not private
         if (!isPrivate) {
@@ -110,9 +106,7 @@ export async function POST(req: Request) {
                 content: assistantMessage,
             })
             if (msgError2) {
-                console.log(`Error saving assistant message: ${JSON.stringify(msgError2)}`)
-            } else {
-                console.log('Assistant message saved successfully')
+                reportError(msgError2, { action: 'chat.save_assistant_message' })
             }
         }
 
@@ -124,8 +118,10 @@ export async function POST(req: Request) {
             }
         })
     } catch (error) {
-        console.log(`Error generating response: ${JSON.stringify(error)}`)
-        const message = error instanceof Error ? error.message : 'Failed to generate a response'
-        return Response.json({ error: message }, { status: 500 })
+        reportError(error, { action: 'chat.generate' })
+        return Response.json(
+            { error: "JournalBuddy couldn't reply right now. Please try again." },
+            { status: 500 }
+        )
     }
 }

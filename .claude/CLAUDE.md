@@ -95,6 +95,10 @@ data flows through the app.
   (from `next/navigation`) first in the `catch` — an action that `redirect()`s
   rejects on the client with a redirect error Next must handle. Reset loading
   flags in `finally`.
+- **Loading states for pages**: every dashboard page that fetches on the server
+  gets a `loading.tsx` next to it. Build it from `@/components/page-skeletons`
+  (`PageSkeleton`, `HeaderSkeleton`, `CardGridSkeleton`, `TextLinesSkeleton`)
+  so it mirrors the page's layout. `(dashboard)/loading.tsx` is the fallback.
 - **Types**: Supabase row shapes live in `src/types/database.ts` (hand-written,
   keep in sync with `supabase/schema.sql`); the auth user is `User` from
   `@supabase/supabase-js`.
@@ -190,8 +194,12 @@ protection.
 - `next.config.ts` wraps the config with `withSentryConfig` (imported from
   `@sentry/nextjs/config`) for source-map upload, reading `SENTRY_ORG` /
   `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN`; the release is the git SHA.
-- Errors caught and swallowed in actions are **not** reported automatically —
-  call `Sentry.captureException(error)` in the `catch`.
+- Errors caught and swallowed in actions are **not** reported automatically.
+  Call `reportError(error, { action: "area.step" })` from
+  `@/lib/report-error`, never `Sentry.captureException` or `console.*`
+  directly. It drops Supabase row `details` and error `cause` chains, which can
+  quote journal text, and logs one line. In tests, mock `@/lib/report-error`
+  and assert on it.
 - Don't add a Sentry `tunnelRoute` without excluding it in `proxy.ts`'s
   matcher — the auth proxy would redirect it to `/login`.
 

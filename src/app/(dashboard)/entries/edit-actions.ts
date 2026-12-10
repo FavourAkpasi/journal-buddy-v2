@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { embedEntry } from '@/lib/ai/embeddings'
 import { htmlToPlainText } from '@/lib/html-to-text'
+import { reportError } from '@/lib/report-error'
 import { revalidatePath } from 'next/cache'
 
 export async function updateEntry(formData: FormData) {
@@ -40,13 +41,14 @@ export async function updateEntry(formData: FormData) {
             .eq('user_id', user.id)
 
         if (error) {
+            reportError(error, { action: 'entries.update' })
             return { error: error.message }
         }
 
         revalidatePath('/entries')
         return { success: 'Entry updated successfully' }
     } catch (error) {
-        console.error('Update error:', error)
+        reportError(error, { action: 'entries.update' })
         return { error: 'Failed to update entry' }
     }
 }
