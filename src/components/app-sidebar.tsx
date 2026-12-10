@@ -16,6 +16,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signout } from "@/app/login/actions"
 import { isNavItemActive } from "@/lib/nav"
+import { capitalizeFirst, getInitials } from "@/lib/user-display"
 
 import {
   Sidebar,
@@ -76,6 +77,9 @@ const items = [
 export function AppSidebar({ user }: { user: AuthUser }) {
   const pathname = usePathname()
   const [isSigningOut, startSignOut] = useTransition()
+  const fullName: string | undefined = user?.user_metadata?.full_name
+  const displayName = capitalizeFirst(fullName) || "User"
+  const initials = getInitials(fullName, user?.email)
 
   return (
     <Sidebar>
@@ -129,13 +133,15 @@ export function AppSidebar({ user }: { user: AuthUser }) {
                   <Avatar className="h-8 w-8 rounded-lg">
                     <AvatarImage
                       src={user?.user_metadata?.avatar_url}
-                      alt={user?.user_metadata?.full_name}
+                      alt={displayName}
                     />
-                    <AvatarFallback className="rounded-lg">JB</AvatarFallback>
+                    <AvatarFallback className="rounded-lg">
+                      {initials}
+                    </AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-semibold">
-                      {user?.user_metadata?.full_name || "User"}
+                      {displayName}
                     </span>
                     <span className="truncate text-xs">{user?.email}</span>
                   </div>
