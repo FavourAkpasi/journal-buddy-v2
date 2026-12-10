@@ -22,6 +22,7 @@
 
 # misc
 .DS_Store
+.idea/
 *.pem
 
 # debug
@@ -33,6 +34,7 @@ chat-debug.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -40,3 +42,7 @@ chat-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# sentry
+.env.sentry-build-plugin
+.sentryclirc

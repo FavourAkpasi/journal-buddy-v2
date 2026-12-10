@@ -1,6 +1,5 @@
 'use client'
 
-import { useState, useEffect } from 'react'
 import { format } from 'date-fns'
 import Link from 'next/link'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,25 +7,12 @@ import { Button } from '@/components/ui/button'
 import { MessageSquare } from 'lucide-react'
 import { DeleteEntryButton } from './delete-button'
 import { ViewToggle } from '@/components/view-toggle'
+import { useViewMode } from '@/hooks/use-view-mode'
+import type { Entry } from '@/types/database'
 
-type ViewMode = 'grid' | 'list'
-
-export function EntriesClient({ entries }: { entries: any[] }) {
-    const [view, setView] = useState<ViewMode>('grid')
-
-    // Load view preference from localStorage
-    useEffect(() => {
-        const savedView = localStorage.getItem('entries-view') as ViewMode
-        if (savedView) {
-            setView(savedView)
-        }
-    }, [])
-
-    // Save view preference to localStorage
-    const handleViewChange = (newView: ViewMode) => {
-        setView(newView)
-        localStorage.setItem('entries-view', newView)
-    }
+export function EntriesClient({ entries }: { entries: Entry[] }) {
+    // Persisted in localStorage; server render uses the default.
+    const [view, handleViewChange] = useViewMode('entries-view')
 
     return (
         <div className="space-y-6">

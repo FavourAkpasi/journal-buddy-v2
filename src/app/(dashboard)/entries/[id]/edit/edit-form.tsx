@@ -8,8 +8,9 @@ import { updateEntry } from '../../edit-actions'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import type { Entry } from '@/types/database'
 
-export function EditEntryForm({ entry }: { entry: any }) {
+export function EditEntryForm({ entry }: { entry: Pick<Entry, 'id' | 'title' | 'content'> }) {
     const [isLoading, setIsLoading] = useState(false)
     const [content, setContent] = useState(entry.content)
     const [plainText, setPlainText] = useState('') // We might not have plain text initially, but editor update will set it

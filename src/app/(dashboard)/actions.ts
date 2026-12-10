@@ -24,7 +24,7 @@ export async function createEntry(formData: FormData) {
     try {
         // Generate embedding for the entry content
         const { embedding } = await embed({
-            model: google.textEmbeddingModel('gemini-embedding-001') as any,
+            model: google.textEmbeddingModel('gemini-embedding-001'),
             value: `${title}\n\n${plainText}`,
         })
 

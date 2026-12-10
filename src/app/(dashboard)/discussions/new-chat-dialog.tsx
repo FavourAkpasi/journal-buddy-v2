@@ -14,8 +14,9 @@ import {
 } from '@/components/ui/dialog'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import type { EntrySummary } from '@/types/database'
 
-export function NewChatDialog({ entries }: { entries: any[] }) {
+export function NewChatDialog({ entries }: { entries: EntrySummary[] }) {
     const [open, setOpen] = useState(false)
     const router = useRouter()
 
@@ -43,7 +44,7 @@ export function NewChatDialog({ entries }: { entries: any[] }) {
                 <DialogHeader>
                     <DialogTitle>Start a New Chat</DialogTitle>
                     <DialogDescription>
-                        Choose how you'd like to start your conversation with JournalBuddy
+                        Choose how you&apos;d like to start your conversation with JournalBuddy
                     </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">

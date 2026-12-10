@@ -2,8 +2,17 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import type { ChatSummary, Message } from '@/types/database'
 
-export async function getAllChats() {
+type ChatWithMessages = {
+    id: string
+    title: string
+    created_at: string
+    updated_at: string
+    messages: Pick<Message, 'content' | 'created_at' | 'role'>[] | null
+}
+
+export async function getAllChats(): Promise<ChatSummary[]> {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
 
@@ -27,7 +36,7 @@ export async function getAllChats() {
         .order('updated_at', { ascending: false })
 
     // Transform the data to include message count and last message
-    const transformedChats = chats?.map((chat: any) => {
+    const transformedChats = (chats as ChatWithMessages[] | null)?.map((chat) => {
         const messages = chat.messages || []
         const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null
 

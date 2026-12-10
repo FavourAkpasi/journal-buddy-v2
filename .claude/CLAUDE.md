@@ -1,0 +1,171 @@
+# CLAUDE.md
+
+JournalBuddy — an AI journaling companion. Users write rich-text journal
+entries; each entry is embedded with Gemini and stored in Supabase (pgvector),
+so an AI chat can answer with context from past entries (RAG).
+
+## Commands
+
+```bash
+npm run dev            # Next.js dev server on http://localhost:3000 (Turbopack)
+npm run build          # Production build (same as Vercel runs)
+npm run start          # Serve the production build
+npm run lint           # ESLint (flat config: next/core-web-vitals + next/typescript)
+npm run typecheck      # tsc --noEmit
+npm run format         # Prettier write on all ts/tsx (format:check to verify only)
+npm run test           # Vitest run (once)
+npm run test:watch     # Vitest watch
+npm run test:coverage  # Vitest + v8 coverage → coverage/ (fails below thresholds)
+npm run doctor         # React Doctor full scan (0–100 health score)
+```
+
+Run a single test file or filter:
+
+```bash
+npx vitest run "src/app/api/chat/__tests__/route.test.ts"
+npx vitest run -t "private mode"
+```
+
+Add shadcn/ui components with `npx shadcn@latest add <name>` — they land in
+`src/components/ui` (style `new-york`, Radix primitives, lucide icons).
+
+## Stack
+
+- **Next.js 16 (App Router) + React 19**, TypeScript strict. Path aliases:
+  `@/*` → `src/*`, `@tests/*` → `tests/*`.
+- **Supabase** — Postgres + pgvector + Auth (email/password and Google OAuth),
+  via `@supabase/ssr`. Schema, RLS policies, signup trigger and the
+  `match_documents` vector search live in `supabase/schema.sql`.
+- **Vercel AI SDK v5** + `@ai-sdk/google` (Gemini) for chat (`generateText`),
+  inspirations (`generateObject` + zod) and embeddings (`embed`).
+- **UI** — Tailwind CSS v4, shadcn/ui, Tiptap editor (`src/components/editor.tsx`),
+  `next-themes`, Sonner toasts, react-hook-form + zod for forms.
+- **Observability** — Sentry (`@sentry/nextjs`) + Vercel Speed Insights.
+
+See the `architecture` skill (`.claude/skills/architecture/SKILL.md`) for how
+data flows through the app.
+
+## Rules
+
+- **Server first.** Mutations are Server Actions in an `actions.ts` next to the
+  route that uses them; the only route handler is `src/app/api/chat/route.ts`.
+  Every action/handler calls `supabase.auth.getUser()` first and returns
+  `{ error: "Not authenticated" }` (or 401) when there's no user.
+- **Always scope queries to the user** with `.eq("user_id", user.id)` even
+  though RLS also enforces it — defence in depth.
+- **Supabase clients**: `@/lib/supabase/server` in server code,
+  `@/lib/supabase/client` in client components. Never import the server client
+  into a `"use client"` file.
+- **Embeddings**: every place that embeds text (entry create, entry update, chat
+  query) must use the **same model and dimension** as `entries.embedding`
+  (`vector(768)`), or similarity search silently returns garbage.
+- **Secrets**: only `NEXT_PUBLIC_*` vars may be read in client code.
+  `GOOGLE_GENERATIVE_AI_API_KEY` and `SENTRY_AUTH_TOKEN` are server/build only.
+  Document every new var in `.env.example`.
+- **Journal content is sensitive**: never log entry or message content, never
+  send it to Sentry (`sendDefaultPii: false`, replays mask all text).
+- **Classnames**: always `cn()` from `@/lib/utils` — no template-literal
+  concatenation.
+- **No nested ternaries** — use early returns or a named helper.
+- **Avoid `useEffect`** unless syncing with something external; derive values
+  during render instead.
+- **Forms** use react-hook-form + zod (see `src/app/login/page.tsx`).
+- **Types**: Supabase row shapes live in `src/types/database.ts` (hand-written,
+  keep in sync with `supabase/schema.sql`); the auth user is `User` from
+  `@supabase/supabase-js`.
+- **Unused vars**: prefix with `_`. **No `any`** — `@typescript-eslint/no-explicit-any`
+  is an error.
+
+## Code style
+
+- Prettier (`.prettierrc`): no semicolons, double quotes, 2-space indent, 80
+  cols, trailing commas `es5`, Tailwind class sorting. Older files predate the
+  config — format the files you touch.
+- **Arrow functions over `function` declarations** for code we author, including
+  page/layout default exports (`const Page = () => {}` + `export default Page`).
+- **Declare the prop type above the component and destructure inside**:
+  ```ts
+  type EntryCardProps = { entry: Entry; onDelete: (id: string) => void }
+  const EntryCard = ({ entry, onDelete }: EntryCardProps) => { … }
+  ```
+- **Imports**: external packages first, a blank line, then `@/…` (then
+  `@tests/…`), then relative imports.
+- **Exception: shadcn-generated primitives** in `src/components/ui/` keep their
+  upstream style so re-running `npx shadcn add …` doesn't fight local edits.
+
+## Testing
+
+- **Vitest + Testing Library** (jsdom by default). Config in
+  `vitest.config.mts`; global setup in `tests/setup.ts`; shared helpers in
+  `tests/integration/`.
+- Tests live in `__tests__/` folders next to the code, one file per module:
+  `src/**/__tests__/*.test.{ts,tsx}`.
+- **Import the test API (`describe`, `it`, `expect`, `vi`, …) from `"vitest"`**
+  — `vi.mock` hoisting breaks if `vi` comes from anywhere else. Import helpers
+  (`renderWithProviders`, `createSupabaseMock`, `formDataOf`, RTL's `screen`…)
+  from `@tests/integration`.
+- **Components**: render with `renderWithProviders` (TanStack Query with a fresh
+  no-retry client + next-themes). It returns a `user` from `userEvent.setup()`.
+  Prefer `userEvent` over `fireEvent`; select by role/label before text.
+- **Server actions / route handlers**: put `// @vitest-environment node` on the
+  first line, `vi.mock("@/lib/supabase/server")` and resolve `createClient` to
+  `createSupabaseMock(...).client`. The fake records every query — assert with
+  `supabase.queriesFor("entries")[0].argsOf("insert")`. Mock `ai` and
+  `@ai-sdk/google` so no test ever calls Gemini.
+- Coverage thresholds in `vitest.config.mts` are a floor set just under current
+  coverage — raise them when you add tests; never lower them to get green.
+- No E2E (Playwright) yet.
+
+## Quality gates
+
+After React changes run the `react-doctor` skill's regression check
+(`npx react-doctor@latest --verbose --scope changed`) and don't let the score
+drop. Before committing: `npm run typecheck && npm run lint && npm run test`.
+
+## CI
+
+`.github/workflows/ci.yml` runs on PRs and pushes to `main`:
+
+- `checks` — typecheck, lint, `test:coverage` (uploads coverage artifact).
+- `build` — `npm run build` with Sentry secrets (source-map upload skips when
+  they're absent, e.g. forks).
+- `baseline` (PRs only) — coverage of the target branch, for the delta.
+- `report` (PRs only) — posts the coverage comment via
+  `davelosert/vitest-coverage-report-action`. It is the only job with
+  `pull-requests: write` and never runs `npm ci`.
+
+Actions are pinned to commit SHAs — bump the SHA and the `# vX` comment
+together. Require both `Typecheck, lint & test` and `Build` in branch
+protection.
+
+## Observability (Sentry)
+
+- Sentry project: `journal-buddy` (org from `SENTRY_ORG`; SDK `@sentry/nextjs` v11).
+- `src/instrumentation.ts` (server/edge registration + `onRequestError`),
+  `src/instrumentation-client.ts`, `src/sentry.{server,edge}.config.ts`, and
+  `src/app/global-error.tsx`. Disabled when `NEXT_PUBLIC_SENTRY_DSN` is unset.
+- **All three inits spread `sharedSentryOptions` from
+  `src/lib/sentry-options.ts`** — DSN, `environment` (`NEXT_PUBLIC_VERCEL_ENV`
+  → `NODE_ENV`), traces (1.0 in dev, 0.1 otherwise) and the privacy lockdown in
+  `dataCollection`: no HTTP bodies, cookies, AI inputs/outputs, DB payloads,
+  stack-frame variables or OAuth `code` param. v11 collects all of those **by
+  default**; never loosen them — they'd ship journal content to Sentry.
+- AI agent tracing (`vercelAIIntegration`) is on by default with tracing and
+  records model/tokens/latency only. Logs (`Sentry.logger`) need no config.
+- Replays: 10% of sessions + 100% on error, all text masked, media blocked.
+- `next.config.ts` wraps the config with `withSentryConfig` (imported from
+  `@sentry/nextjs/config`) for source-map upload, reading `SENTRY_ORG` /
+  `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN`; the release is the git SHA.
+- Errors caught and swallowed in actions are **not** reported automatically —
+  call `Sentry.captureException(error)` in the `catch`.
+- Don't add a Sentry `tunnelRoute` without excluding it in `middleware.ts`'s
+  matcher — the auth middleware would redirect it to `/login`.
+
+## Deploy (Vercel)
+
+Git-connected: merging to `main` deploys Production; every PR gets a Preview.
+Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`GOOGLE_GENERATIVE_AI_API_KEY` and the Sentry vars in Vercel → Settings →
+Environment Variables. `NEXT_PUBLIC_*` vars are inlined at build time — changing
+them needs a redeploy. Supabase Auth must list `<site>/auth/callback` as a
+redirect URL.

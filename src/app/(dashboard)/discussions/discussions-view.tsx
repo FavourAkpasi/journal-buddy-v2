@@ -1,6 +1,5 @@
 'use client'
 
-import { useState, useEffect } from 'react'
 import { format } from 'date-fns'
 import Link from 'next/link'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,25 +8,12 @@ import { MessageSquare } from 'lucide-react'
 import { DeleteChatButton } from './delete-chat-button'
 import { ViewToggle } from '@/components/view-toggle'
 import { NewChatDialog } from './new-chat-dialog'
+import { useViewMode } from '@/hooks/use-view-mode'
+import type { ChatSummary, EntrySummary } from '@/types/database'
 
-type ViewMode = 'grid' | 'list'
-
-export function DiscussionsClient({ chats, entries }: { chats: any[]; entries: any[] }) {
-    const [view, setView] = useState<ViewMode>('grid')
-
-    // Load view preference from localStorage
-    useEffect(() => {
-        const savedView = localStorage.getItem('discussions-view') as ViewMode
-        if (savedView) {
-            setView(savedView)
-        }
-    }, [])
-
-    // Save view preference to localStorage
-    const handleViewChange = (newView: ViewMode) => {
-        setView(newView)
-        localStorage.setItem('discussions-view', newView)
-    }
+export function DiscussionsClient({ chats, entries }: { chats: ChatSummary[]; entries: EntrySummary[] }) {
+    // Persisted in localStorage; server render uses the default.
+    const [view, handleViewChange] = useViewMode('discussions-view')
 
     return (
         <div className="space-y-6">
