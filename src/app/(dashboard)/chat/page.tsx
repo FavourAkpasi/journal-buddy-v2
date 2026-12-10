@@ -23,7 +23,9 @@ export default function ChatPage() {
     const searchParams = useSearchParams()
     const router = useRouter()
     const entryId = searchParams.get('entryId')
-    const [chatId, setChatId] = useState<string>('')
+    // The chat id lives in the URL; until it's there (first visit) it's empty and
+    // the effect below adds a fresh one.
+    const chatId = searchParams.get('chatId') ?? ''
     const [isPrivate, setIsPrivate] = useState(false)
     const [entryTitle, setEntryTitle] = useState<string | null>(null)
     const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -95,13 +97,15 @@ export default function ChatPage() {
 
     // Initialize chatId and load initial messages + entry title
     useEffect(() => {
-        const id = searchParams.get('chatId') || crypto.randomUUID()
-        setChatId(id)
+        const id = searchParams.get('chatId')
 
-        if (!searchParams.get('chatId')) {
+        // No chat id yet: put a new one in the URL. This effect re-runs once the
+        // URL updates, and loads the (empty) chat then.
+        if (!id) {
             const params = new URLSearchParams(searchParams.toString())
-            params.set('chatId', id)
+            params.set('chatId', crypto.randomUUID())
             router.replace(`/chat?${params.toString()}`)
+            return
         }
 
         Promise.all([
