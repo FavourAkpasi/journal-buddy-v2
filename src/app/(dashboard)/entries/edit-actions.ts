@@ -25,7 +25,7 @@ export async function updateEntry(formData: FormData) {
     try {
         // Generate new embedding
         const { embedding } = await embed({
-            model: google.textEmbeddingModel('text-embedding-004') as any,
+            model: google.textEmbeddingModel('text-embedding-004'),
             value: `${title}\n\n${plainText}`,
         })
 

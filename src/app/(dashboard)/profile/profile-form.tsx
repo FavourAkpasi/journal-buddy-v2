@@ -7,8 +7,10 @@ import { Label } from '@/components/ui/label'
 import { updateProfile } from './actions'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
+import type { User } from '@supabase/supabase-js'
+import type { Profile } from '@/types/database'
 
-export function ProfileForm({ user, profile }: { user: any; profile: any }) {
+export function ProfileForm({ user, profile }: { user: User; profile: Profile | null }) {
     const [isLoading, setIsLoading] = useState(false)
 
     async function onSubmit(formData: FormData) {

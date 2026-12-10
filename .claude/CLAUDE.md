@@ -70,6 +70,9 @@ data flows through the app.
 - **Avoid `useEffect`** unless syncing with something external; derive values
   during render instead.
 - **Forms** use react-hook-form + zod (see `src/app/login/page.tsx`).
+- **Types**: Supabase row shapes live in `src/types/database.ts` (hand-written,
+  keep in sync with `supabase/schema.sql`); the auth user is `User` from
+  `@supabase/supabase-js`.
 - **Unused vars**: prefix with `_`. **No `any`** — `@typescript-eslint/no-explicit-any`
   is an error.
 

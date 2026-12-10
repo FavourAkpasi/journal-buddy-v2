@@ -1,5 +1,6 @@
 'use client'
 
+import type { User as AuthUser } from '@supabase/supabase-js'
 import {
     Book,
     MessageSquare,
@@ -68,7 +69,7 @@ const items = [
     },
 ]
 
-export function AppSidebar({ user }: { user: any }) {
+export function AppSidebar({ user }: { user: AuthUser }) {
     const pathname = usePathname()
 
     return (

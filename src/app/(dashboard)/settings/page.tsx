@@ -8,17 +8,15 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Moon, Sun, Monitor } from 'lucide-react'
 import { useTheme } from 'next-themes'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
+import { useMounted } from '@/hooks/use-mounted'
 
 export default function SettingsPage() {
     const { setTheme, theme } = useTheme()
-    const [mounted, setMounted] = useState(false)
+    // The resolved theme only exists on the client.
+    const mounted = useMounted()
     const [aiName, setAiName] = useState('JournalBuddy')
-
-    useEffect(() => {
-        setMounted(true)
-    }, [])
 
     function onSavePreferences() {
         toast.success('Preferences saved')

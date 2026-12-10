@@ -178,7 +178,7 @@ export default function ChatPage() {
                                 <div className="text-center text-muted-foreground py-12">
                                     <Bot className="mx-auto h-12 w-12 mb-4 opacity-50" />
                                     <p>
-                                        Hello! I'm JournalBuddy.{' '}
+                                        Hello! I&apos;m JournalBuddy.{' '}
                                         {entryTitle
                                             ? `Let's talk about "${entryTitle}".`
                                             : 'How are you feeling today?'}
