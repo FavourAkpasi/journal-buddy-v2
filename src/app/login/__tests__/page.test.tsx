@@ -8,7 +8,7 @@ import {
   waitFor,
 } from "@tests/integration"
 
-import { login, signInWithGoogle } from "../actions"
+import { login, resendConfirmation, signInWithGoogle, signup } from "../actions"
 import LoginPage from "../page"
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -16,6 +16,7 @@ vi.mock("../actions", () => ({
   login: vi.fn(),
   signup: vi.fn(),
   signInWithGoogle: vi.fn(),
+  resendConfirmation: vi.fn(),
 }))
 
 const fillLogin = async (
@@ -76,5 +77,122 @@ describe("LoginPage", () => {
       expect(toast.error).toHaveBeenCalledWith("OAuth disabled")
     )
     expect(screen.getByRole("button", { name: "Google" })).toBeEnabled()
+  })
+
+  describe("sign up", () => {
+    const signUpAs = async (
+      user: ReturnType<typeof renderWithProviders>["user"],
+      email = "ada@example.com"
+    ) => {
+      await user.click(screen.getByRole("tab", { name: "Sign Up" }))
+      await user.type(screen.getByLabelText("Full Name"), "Ada Lovelace")
+      await user.type(screen.getByLabelText("Email"), email)
+      await user.type(screen.getByLabelText("Password"), "secret123")
+      await user.click(screen.getByRole("button", { name: "Sign Up" }))
+    }
+
+    beforeEach(() => {
+      vi.mocked(signup).mockResolvedValue({
+        success: "Check your email to continue sign in process",
+      })
+    })
+
+    it("replaces the form with a check-your-email screen naming the address", async () => {
+      const { user } = renderWithProviders(<LoginPage />)
+
+      await signUpAs(user)
+
+      expect(
+        await screen.findByRole("heading", { name: "Check your email" })
+      ).toBeInTheDocument()
+      expect(screen.getByText("ada@example.com")).toBeInTheDocument()
+      expect(screen.queryByLabelText("Password")).not.toBeInTheDocument()
+    })
+
+    it("keeps the form and shows the error when signup fails", async () => {
+      vi.mocked(signup).mockResolvedValue({ error: "Password too weak" })
+      const { user } = renderWithProviders(<LoginPage />)
+
+      await signUpAs(user)
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("Password too weak")
+      )
+      expect(
+        screen.queryByRole("heading", { name: "Check your email" })
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Sign Up" })).toBeEnabled()
+    })
+
+    it("goes back to the sign-up form to use a different email", async () => {
+      const { user } = renderWithProviders(<LoginPage />)
+      await signUpAs(user)
+
+      await user.click(
+        await screen.findByRole("button", { name: "Use a different email" })
+      )
+
+      expect(screen.getByRole("tab", { name: "Sign Up" })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      )
+      expect(screen.getByLabelText("Email")).toHaveValue("ada@example.com")
+      expect(screen.getByLabelText("Password")).toHaveValue("")
+    })
+
+    it("goes back to the login tab", async () => {
+      const { user } = renderWithProviders(<LoginPage />)
+      await signUpAs(user)
+
+      await user.click(
+        await screen.findByRole("button", { name: "Back to login" })
+      )
+
+      expect(screen.getByRole("tab", { name: "Login" })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      )
+    })
+
+    it("resends the confirmation with a spinner while in flight", async () => {
+      const request = deferred<{ success: boolean }>()
+      vi.mocked(resendConfirmation).mockReturnValue(request.promise as never)
+      const { user } = renderWithProviders(<LoginPage />)
+      await signUpAs(user)
+      const resend = await screen.findByRole("button", {
+        name: "Resend email",
+      })
+
+      await user.click(resend)
+
+      await waitFor(() => expect(resend).toHaveAttribute("aria-busy", "true"))
+      expect(resend).toBeDisabled()
+      expect(resendConfirmation).toHaveBeenCalledWith("ada@example.com")
+
+      request.resolve({ success: true })
+      await waitFor(() => expect(resend).toBeEnabled())
+      expect(toast.success).toHaveBeenCalledWith(
+        "Sent another confirmation email to ada@example.com"
+      )
+    })
+
+    it("shows a resend error, e.g. Supabase's rate limit", async () => {
+      vi.mocked(resendConfirmation).mockResolvedValue({
+        error:
+          "For security purposes, you can only request this after 60 seconds.",
+      })
+      const { user } = renderWithProviders(<LoginPage />)
+      await signUpAs(user)
+
+      await user.click(
+        await screen.findByRole("button", { name: "Resend email" })
+      )
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "For security purposes, you can only request this after 60 seconds."
+        )
+      )
+    })
   })
 })

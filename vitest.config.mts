@@ -39,10 +39,10 @@ export default defineConfig({
       // A floor, not a target: set just under the current numbers so coverage
       // can only go up. Ratchet these up as tests are added.
       thresholds: {
-        statements: 58,
-        branches: 56,
-        functions: 48,
-        lines: 59,
+        statements: 61,
+        branches: 58,
+        functions: 51,
+        lines: 62,
       },
     },
   },

@@ -65,6 +65,25 @@ export const signup = async (formData: FormData) => {
   return { success: "Check your email to continue sign in process" }
 }
 
+export const resendConfirmation = async (email: string) => {
+  const callbackUrl = await authCallbackUrl()
+  if (!callbackUrl) return { error: MISSING_ORIGIN_ERROR }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email,
+    options: { emailRedirectTo: callbackUrl },
+  })
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  return { success: true }
+}
+
 export const signout = async () => {
   const supabase = await createClient()
   await supabase.auth.signOut()
