@@ -140,7 +140,7 @@ protection.
 
 ## Observability (Sentry)
 
-- Sentry project: `lemonstack/journal-buddy` (SDK `@sentry/nextjs` v11).
+- Sentry project: `journal-buddy` (org from `SENTRY_ORG`; SDK `@sentry/nextjs` v11).
 - `src/instrumentation.ts` (server/edge registration + `onRequestError`),
   `src/instrumentation-client.ts`, `src/sentry.{server,edge}.config.ts`, and
   `src/app/global-error.tsx`. Disabled when `NEXT_PUBLIC_SENTRY_DSN` is unset.
