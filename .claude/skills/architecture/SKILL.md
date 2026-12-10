@@ -1,0 +1,107 @@
+---
+name: architecture
+description: How JournalBuddy is wired — auth/session flow, server actions, the RAG chat pipeline, embeddings, the Supabase schema and RLS. Use when adding a feature that touches data or AI, changing the schema, or answering "how does X work".
+---
+
+# JournalBuddy architecture
+
+Next.js 16 App Router app on Vercel, backed by Supabase (Postgres + pgvector +
+Auth) and Google Gemini via the Vercel AI SDK.
+
+## Routes
+
+| Route                                 | Files                                                      | Notes                                                                               |
+| ------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `/login`                              | `src/app/login/{page,actions}.ts(x)`                       | Email/password (`login`, `signup`) + `signInWithGoogle` (OAuth)                     |
+| `/auth/callback`                      | `src/app/auth/callback/route.ts`                           | Exchanges the OAuth/email code for a session, redirects to `next`                   |
+| `/`                                   | `(dashboard)/page.tsx`, `new-entry-form.tsx`, `actions.ts` | New entry — Tiptap editor → `createEntry`                                           |
+| `/entries`                            | `(dashboard)/entries/*`                                    | Grid/list of entries, delete (`deleteEntry`)                                        |
+| `/entries/[id]`, `/entries/[id]/edit` | `(dashboard)/entries/[id]/*`, `entries/edit-actions.ts`    | View (renders stored HTML) / edit (`updateEntry`)                                   |
+| `/chat`                               | `(dashboard)/chat/{page,actions}.tsx`                      | Chat UI; `?chatId=` resumes a chat, `?entryId=` chats about one entry; Private Mode |
+| `/discussions`                        | `(dashboard)/discussions/*`                                | Saved chats (`getAllChats`, `deleteChat`)                                           |
+| `/inspirations`                       | `(dashboard)/inspirations/*`                               | `generateInspirations` → 3 personalised prompts                                     |
+| `/profile`                            | `(dashboard)/profile/*`                                    | Name / age / hobbies → `profiles.preferences`                                       |
+| `/settings`                           | `(dashboard)/settings/page.tsx`                            | Theme (next-themes). "AI name" is UI-only, not persisted                            |
+| `POST /api/chat`                      | `src/app/api/chat/route.ts`                                | The only route handler — RAG + generation                                           |
+
+`(dashboard)/layout.tsx` wraps every signed-in page in the sidebar shell
+(`src/components/app-sidebar.tsx`).
+
+## Auth & session
+
+- `middleware.ts` (repo root) → `updateSession` in `src/lib/supabase/middleware.ts`:
+  refreshes the Supabase session cookie on every request and **redirects any
+  signed-out request to `/login`** unless the path starts with `/login` or
+  `/auth`. Static assets are excluded by the matcher.
+- Server code uses `createClient()` from `src/lib/supabase/server.ts` (cookie-
+  bound, per request); client components use `src/lib/supabase/client.ts`.
+- A Postgres trigger (`handle_new_user`) creates the `profiles` row on signup
+  from `auth.users.raw_user_meta_data` (`full_name`, `avatar_url`).
+
+## Data model (`supabase/schema.sql`)
+
+- `profiles` (id = `auth.users.id`) — `full_name`, `avatar_url`,
+  `preferences jsonb` (`{ age, hobbies[] }`), `stats jsonb` (unused so far).
+- `entries` — `title`, `content` (**HTML** from Tiptap), `tags text[]`
+  (unused), `embedding vector(768)`.
+- `chats` — `title`, `is_private`; `messages` — `chat_id`, `role`
+  (`user`|`assistant`), `content`. Deleting a chat cascades to its messages.
+- RLS on all four tables: users can only touch their own rows (messages via
+  their chat).
+- `match_documents(query_embedding, match_threshold, match_count)` — cosine
+  similarity search over `entries`, ordered by distance.
+
+## Entry write path
+
+`NewEntryForm` / `EditForm` (client) send `title`, `content` (HTML) and
+`plainText` (editor text, used for embedding) as `FormData` →
+`createEntry` / `updateEntry` (server actions):
+
+1. `getUser()` → reject if signed out.
+2. `embed({ model: google.textEmbeddingModel(...), value: "title\n\nplainText" })`.
+3. Insert/update the row with the embedding (truncated to 768 dims to fit the
+   column), scoped by `user_id`.
+4. `revalidatePath` the affected routes.
+
+## Chat (RAG) path — `POST /api/chat`
+
+Body: `{ message: { content }, chatId, entryId?, isPrivate }`.
+
+1. `getUser()` → 401 if signed out.
+2. Context:
+   - `entryId` given → load that one entry (scoped by `user_id`).
+   - otherwise → embed the user message and call
+     `rpc("match_documents", { match_threshold: 0.5, match_count: 5 })`.
+     Failures are swallowed — the chat still answers without context.
+3. If not private: upsert the `chats` row (duplicate-key `23505` ignored) and
+   insert the user message.
+4. `generateText({ model: google("gemini-2.5-flash"), system, prompt })` —
+   the system prompt is the "JournalBuddy" persona + context. **Not streamed**;
+   returns `{ assistantMessage: { id, role, content } }` JSON.
+5. If not private: insert the assistant message.
+
+Private Mode writes nothing to the database. Chat history is loaded on the
+client via the `getChatMessages` server action; only the latest user message is
+sent to the model (no multi-turn history in the prompt).
+
+## Inspirations
+
+`generateInspirations` reads the profile + 3 most recent entry titles and calls
+`generateObject` with a zod schema of exactly 3 `{ title, description }`
+prompts.
+
+## State
+
+- Server state: server actions + `revalidatePath`; TanStack Query is provided
+  (`src/providers/query-provider.tsx`) but barely used.
+- `src/lib/store.ts` (zustand) is a placeholder.
+
+## Adding a feature that touches data
+
+1. Schema change → edit `supabase/schema.sql` (tables + RLS policies) and apply
+   it in the Supabase SQL editor.
+2. Server action in the route's `actions.ts`: `getUser()` guard, user-scoped
+   query, `revalidatePath`, return `{ success } | { error }`.
+3. Client component calls the action, toasts the result.
+4. Tests: `__tests__/actions.test.ts` with `createSupabaseMock` (see
+   CLAUDE.md → Testing).
