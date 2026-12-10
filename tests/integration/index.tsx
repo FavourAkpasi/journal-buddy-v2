@@ -47,6 +47,16 @@ export const formDataOf = (fields: Record<string, string>) => {
   return fd
 }
 
+/**
+ * A promise you settle by hand — for holding a request "in flight" to assert on
+ * loading states, then finishing it.
+ */
+export const deferred = <T,>() => {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => (resolve = res))
+  return { promise, resolve }
+}
+
 export * from "./supabase"
 
 // Re-exported so component tests get RTL from one place. Import the test API

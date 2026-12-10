@@ -1,22 +1,16 @@
 'use client'
 
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { SubmitButton } from '@/components/loading-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { updateProfile } from './actions'
 import { toast } from 'sonner'
-import { Loader2 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import type { Profile } from '@/types/database'
 
 export function ProfileForm({ user, profile }: { user: User; profile: Profile | null }) {
-    const [isLoading, setIsLoading] = useState(false)
-
     async function onSubmit(formData: FormData) {
-        setIsLoading(true)
         const result = await updateProfile(formData)
-        setIsLoading(false)
 
         if (result.error) {
             toast.error(result.error)
@@ -63,10 +57,7 @@ export function ProfileForm({ user, profile }: { user: User; profile: Profile | 
                 />
             </div>
 
-            <Button type="submit" disabled={isLoading}>
-                {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Save Changes
-            </Button>
+            <SubmitButton>Save Changes</SubmitButton>
         </form>
     )
 }

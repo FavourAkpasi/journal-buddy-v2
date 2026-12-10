@@ -1,17 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { SubmitButton } from '@/components/loading-button'
 import { Input } from '@/components/ui/input'
 import { Editor } from '@/components/editor'
 import { updateEntry } from '../../edit-actions'
 import { toast } from 'sonner'
-import { Loader2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import type { Entry } from '@/types/database'
 
 export function EditEntryForm({ entry }: { entry: Pick<Entry, 'id' | 'title' | 'content'> }) {
-    const [isLoading, setIsLoading] = useState(false)
     const [content, setContent] = useState(entry.content)
     const [plainText, setPlainText] = useState('') // We might not have plain text initially, but editor update will set it
     const [title, setTitle] = useState(entry.title)
@@ -29,7 +27,6 @@ export function EditEntryForm({ entry }: { entry: Pick<Entry, 'id' | 'title' | '
             return
         }
 
-        setIsLoading(true)
         formData.append('id', entry.id)
         formData.append('title', title)
         formData.append('content', content)
@@ -41,7 +38,6 @@ export function EditEntryForm({ entry }: { entry: Pick<Entry, 'id' | 'title' | '
         formData.append('plainText', plainText)
 
         const result = await updateEntry(formData)
-        setIsLoading(false)
 
         if (result.error) {
             toast.error(result.error)
@@ -78,10 +74,9 @@ export function EditEntryForm({ entry }: { entry: Pick<Entry, 'id' | 'title' | '
             </div>
 
             <div className="flex justify-end">
-                <Button type="submit" disabled={isLoading || !isDirty} size="lg">
-                    {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                <SubmitButton disabled={!isDirty} size="lg">
                     Update Entry
-                </Button>
+                </SubmitButton>
             </div>
         </form>
     )
