@@ -1,7 +1,10 @@
 import { type NextRequest } from 'next/server'
 import { updateSession } from '@/lib/supabase/middleware'
 
-export async function middleware(request: NextRequest) {
+// Next.js 16 `proxy` (formerly `middleware`) — runs on the Node.js runtime for
+// every matched request: refreshes the Supabase session cookie and sends
+// signed-out users to /login.
+export async function proxy(request: NextRequest) {
     return await updateSession(request)
 }
 
