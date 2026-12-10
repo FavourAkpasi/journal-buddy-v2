@@ -201,5 +201,11 @@ Git-connected: merging to `main` deploys Production; every PR gets a Preview.
 Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 `GOOGLE_GENERATIVE_AI_API_KEY` and the Sentry vars in Vercel → Settings →
 Environment Variables. `NEXT_PUBLIC_*` vars are inlined at build time — changing
-them needs a redeploy. Supabase Auth must list `<site>/auth/callback` as a
-redirect URL.
+them needs a redeploy. In Supabase → Authentication → URL Configuration:
+- Set the Site URL to the production URL.
+- Under Redirect URLs, allow `<prod>/**`, `http://localhost:3000/**` and the
+  Vercel preview wildcard (`https://*-<team-slug>.vercel.app/**`). Without
+  them, auth emails and Google sign-in fall back to the Site URL.
+
+Auth redirects are built in `src/lib/auth-redirect.ts` (see the architecture
+skill).

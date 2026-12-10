@@ -13,7 +13,9 @@ Auth) and Google Gemini via the Vercel AI SDK.
 | Route                                 | Files                                                      | Notes                                                                               |
 | ------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `/login`                              | `src/app/login/{page,actions}.ts(x)`                       | Email/password (`login`, `signup`) + `signInWithGoogle` (OAuth)                     |
-| `/auth/callback`                      | `src/app/auth/callback/route.ts`                           | Exchanges the OAuth/email code for a session, redirects to `next`                   |
+| `/auth/callback`                      | `src/app/auth/callback/route.ts`                           | PKCE: exchanges the OAuth/email `code` for a session → safe `next`                  |
+| `/auth/confirm`                       | `src/app/auth/confirm/route.ts`                            | Email `token_hash` → `verifyOtp` → safe `next` (works on any device)                |
+| `/auth/auth-code-error`               | `src/app/auth/auth-code-error/page.tsx`                    | Where both auth routes send a failed or expired link                                |
 | `/`                                   | `(dashboard)/page.tsx`, `new-entry-form.tsx`, `actions.ts` | New entry — Tiptap editor → `createEntry`                                           |
 | `/entries`                            | `(dashboard)/entries/*`                                    | Grid/list of entries, delete (`deleteEntry`)                                        |
 | `/entries/[id]`, `/entries/[id]/edit` | `(dashboard)/entries/[id]/*`, `entries/edit-actions.ts`    | View (renders stored HTML) / edit (`updateEntry`)                                   |
@@ -36,6 +38,18 @@ Auth) and Google Gemini via the Vercel AI SDK.
   `/auth`. Static assets are excluded by the matcher.
 - Server code uses `createClient()` from `src/lib/supabase/server.ts` (cookie-
   bound, per request); client components use `src/lib/supabase/client.ts`.
+- **Auth redirects** go through `src/lib/auth-redirect.ts`. `signup` and
+  `signInWithGoogle` send Supabase `<siteOrigin>/auth/callback`, taken from the
+  request's `Origin` header, so Production, Previews and localhost each come
+  back to themselves. Never build it from `NEXT_PUBLIC_SUPABASE_URL`. Supabase
+  only honours URLs in Auth → URL Configuration → Redirect URLs and otherwise
+  falls back to the Site URL. `next` query params always pass through
+  `safeNextPath`, which blocks open redirects.
+- The default email template's link (`{{ .ConfirmationURL }}`) lands on
+  `/auth/callback?code=…`. That needs the PKCE verifier cookie from the
+  browser that signed up. If the "Confirm signup" template links to
+  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email` instead,
+  the link works on any device.
 - A Postgres trigger (`handle_new_user`) creates the `profiles` row on signup
   from `auth.users.raw_user_meta_data` (`full_name`, `avatar_url`).
 
