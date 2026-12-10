@@ -20,6 +20,10 @@ export type EntrySummary = Pick<Entry, "id" | "title" | "created_at">
 export type ProfilePreferences = {
   age?: number | null
   hobbies?: string[]
+  /** What the user calls the AI companion (Settings → AI Preferences). */
+  ai_name?: string
+  /** Whether the AI may suggest topics from past entries unprompted. */
+  proactive_mode?: boolean
 }
 
 export type ProfileStats = {

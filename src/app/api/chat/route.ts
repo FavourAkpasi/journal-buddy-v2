@@ -2,6 +2,9 @@ import { createClient } from '@/lib/supabase/server'
 import { generateText } from 'ai'
 import { google } from '@ai-sdk/google'
 import { embedQuery } from '@/lib/ai/embeddings'
+import { buildSystemPrompt } from '@/lib/ai/system-prompt'
+import { resolveAiPreferences } from '@/lib/ai-preferences'
+import { readPreferences } from '@/lib/supabase/preferences'
 import { reportError } from '@/lib/report-error'
 import type { MatchedDocument } from '@/types/database'
 
@@ -20,6 +23,8 @@ export async function POST(req: Request) {
     }
 
     const userMessage = message.content
+    // Started now, awaited after the journal search so the two run in parallel.
+    const preferencesRequest = readPreferences(supabase, user.id)
 
     let context = ''
 
@@ -55,18 +60,13 @@ export async function POST(req: Request) {
         }
     }
 
-    const systemPrompt = `You are JournalBuddy, a friendly and empathetic AI journaling companion. 
-  You are talking to the user about their journal entries and feelings.
-  
-  Here is some context from the user's journal that might be relevant:
-  ${context || 'No relevant past entries found.'}
-  
-  Instructions:
-  - Be supportive, non-judgmental, and encouraging.
-  - Use the provided context to make connections.
-  - Keep your responses concise and conversational.
-  - Always introduce yourself as "JournalBuddy" if asked.
-  `
+    const { preferences, error: preferencesError } = await preferencesRequest
+    if (preferencesError) {
+        // Fall back to the default name rather than failing the chat.
+        reportError(preferencesError, { action: 'chat.read_preferences' })
+    }
+    const { aiName, proactiveMode } = resolveAiPreferences(preferences)
+    const systemPrompt = buildSystemPrompt({ aiName, proactiveMode, context })
 
     // Save user message immediately if not private
     if (!isPrivate) {
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
     } catch (error) {
         reportError(error, { action: 'chat.generate' })
         return Response.json(
-            { error: "JournalBuddy couldn't reply right now. Please try again." },
+            { error: `${aiName} couldn't reply right now. Please try again.` },
             { status: 500 }
         )
     }

@@ -10,21 +10,21 @@ Auth) and Google Gemini via the Vercel AI SDK.
 
 ## Routes
 
-| Route                                 | Files                                                      | Notes                                                                               |
-| ------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `/login`                              | `src/app/login/{page,actions}.ts(x)`                       | Email/password (`login`, `signup`) + `signInWithGoogle` (OAuth)                     |
-| `/auth/callback`                      | `src/app/auth/callback/route.ts`                           | PKCE: exchanges the OAuth/email `code` for a session → safe `next`                  |
-| `/auth/confirm`                       | `src/app/auth/confirm/route.ts`                            | Email `token_hash` → `verifyOtp` → safe `next` (works on any device)                |
-| `/auth/auth-code-error`               | `src/app/auth/auth-code-error/page.tsx`                    | Where both auth routes send a failed or expired link                                |
-| `/`                                   | `(dashboard)/page.tsx`, `new-entry-form.tsx`, `actions.ts` | New entry — Tiptap editor → `createEntry`                                           |
-| `/entries`                            | `(dashboard)/entries/*`                                    | Grid/list of entries, delete (`deleteEntry`)                                        |
-| `/entries/[id]`, `/entries/[id]/edit` | `(dashboard)/entries/[id]/*`, `entries/edit-actions.ts`    | View (renders stored HTML) / edit (`updateEntry`)                                   |
-| `/chat`                               | `(dashboard)/chat/{page,actions}.tsx`                      | Chat UI; `?chatId=` resumes a chat, `?entryId=` chats about one entry; Private Mode |
-| `/discussions`                        | `(dashboard)/discussions/*`                                | Saved chats (`getAllChats`, `deleteChat`)                                           |
-| `/inspirations`                       | `(dashboard)/inspirations/*`                               | `generateInspirations` → 3 personalised prompts                                     |
-| `/profile`                            | `(dashboard)/profile/*`                                    | Name / age / hobbies → `profiles.preferences`                                       |
-| `/settings`                           | `(dashboard)/settings/page.tsx`                            | Theme (next-themes). "AI name" is UI-only, not persisted                            |
-| `POST /api/chat`                      | `src/app/api/chat/route.ts`                                | The only route handler — RAG + generation                                           |
+| Route                                 | Files                                                                       | Notes                                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `/login`                              | `src/app/login/{page,actions}.ts(x)`                                        | Email/password (`login`, `signup`) + `signInWithGoogle` (OAuth)                                                 |
+| `/auth/callback`                      | `src/app/auth/callback/route.ts`                                            | PKCE: exchanges the OAuth/email `code` for a session → safe `next`                                              |
+| `/auth/confirm`                       | `src/app/auth/confirm/route.ts`                                             | Email `token_hash` → `verifyOtp` → safe `next` (works on any device)                                            |
+| `/auth/auth-code-error`               | `src/app/auth/auth-code-error/page.tsx`                                     | Where both auth routes send a failed or expired link                                                            |
+| `/`                                   | `(dashboard)/page.tsx`, `new-entry-form.tsx`, `actions.ts`                  | New entry — Tiptap editor → `createEntry`                                                                       |
+| `/entries`                            | `(dashboard)/entries/*`                                                     | Grid/list of entries, delete (`deleteEntry`)                                                                    |
+| `/entries/[id]`, `/entries/[id]/edit` | `(dashboard)/entries/[id]/*`, `entries/edit-actions.ts`                     | View (renders stored HTML) / edit (`updateEntry`)                                                               |
+| `/chat`                               | `(dashboard)/chat/{page,chat-view,actions}.tsx`                             | Server page loads the AI name → `ChatView`; `?chatId=` resumes, `?entryId=` chats about one entry; Private Mode |
+| `/discussions`                        | `(dashboard)/discussions/*`                                                 | Saved chats (`getAllChats`, `deleteChat`)                                                                       |
+| `/inspirations`                       | `(dashboard)/inspirations/*`                                                | `generateInspirations` → 3 personalised prompts                                                                 |
+| `/profile`                            | `(dashboard)/profile/*`                                                     | Name / age / hobbies → `profiles.preferences`                                                                   |
+| `/settings`                           | `(dashboard)/settings/{page,settings-view,ai-preferences-form,actions}.tsx` | Theme (next-themes); AI name + proactive mode → `updateAiPreferences`                                           |
+| `POST /api/chat`                      | `src/app/api/chat/route.ts`                                                 | The only route handler — RAG + generation                                                                       |
 
 `(dashboard)/layout.tsx` wraps every signed-in page in the sidebar shell
 (`src/components/app-sidebar.tsx`).
@@ -56,7 +56,8 @@ Auth) and Google Gemini via the Vercel AI SDK.
 ## Data model (`supabase/schema.sql`)
 
 - `profiles` (id = `auth.users.id`) — `full_name`, `avatar_url`,
-  `preferences jsonb` (`{ age, hobbies[] }`), `stats jsonb` (unused so far).
+  `preferences jsonb` (`{ age, hobbies[], ai_name, proactive_mode }` — the
+  profile and settings forms each _merge_ into it via `readPreferences`), `stats jsonb` (unused so far).
 - `entries` — `title`, `content` (**HTML** from Tiptap), `tags text[]`
   (unused), `embedding vector(768)`.
 - `chats` — `title`, `is_private`; `messages` — `chat_id`, `role`
@@ -100,7 +101,9 @@ Body: `{ message: { content }, chatId, entryId?, isPrivate }`.
 3. If not private: upsert the `chats` row (duplicate-key `23505` ignored) and
    insert the user message.
 4. `generateText({ model: google("gemini-2.5-flash"), system, prompt })` —
-   the system prompt is the "JournalBuddy" persona + context. **Not streamed**;
+   the system prompt comes from `buildSystemPrompt` (`src/lib/ai/system-prompt.ts`):
+   the user's AI name and proactive mode (read in parallel with the RAG search,
+   defaults via `resolveAiPreferences`) + context. **Not streamed**;
    returns `{ assistantMessage: { id, role, content } }` JSON.
 5. If not private: insert the assistant message.
 
