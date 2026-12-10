@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { renderWithProviders, screen, waitFor } from "@tests/integration"
+
+import { getChatMessages, getEntryById } from "../actions"
+import ChatPage from "../page"
+
+// Next.js returns the same router object on every render; mirror that so the
+// page's effect (which depends on it) doesn't re-run each render.
+const navigation = vi.hoisted(() => {
+  const replace = vi.fn()
+  return {
+    params: new URLSearchParams(),
+    replace,
+    router: { replace, push: vi.fn() },
+  }
+})
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => navigation.params,
+  useRouter: () => navigation.router,
+}))
+vi.mock("../actions", () => ({
+  getChatMessages: vi.fn(),
+  getEntryById: vi.fn(),
+}))
+
+const fetchMock = vi.fn()
+
+const postedBodies = () =>
+  fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string))
+
+describe("ChatPage", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock)
+    fetchMock.mockResolvedValue({
+      json: async () => ({
+        assistantMessage: { id: "a1", role: "assistant", content: "Hi there" },
+      }),
+    })
+    vi.mocked(getChatMessages).mockResolvedValue([])
+    vi.mocked(getEntryById).mockResolvedValue(null)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("adds a new chat id to the URL on first visit, without loading", () => {
+    navigation.params = new URLSearchParams("entryId=e1")
+
+    renderWithProviders(<ChatPage />)
+
+    expect(navigation.replace).toHaveBeenCalledTimes(1)
+    const url = new URL(navigation.replace.mock.calls[0][0], "http://x")
+    expect(url.pathname).toBe("/chat")
+    expect(url.searchParams.get("entryId")).toBe("e1")
+    expect(url.searchParams.get("chatId")).toMatch(/^[0-9a-f-]{36}$/)
+    expect(getChatMessages).not.toHaveBeenCalled()
+  })
+
+  it("loads and shows an existing chat's messages", async () => {
+    navigation.params = new URLSearchParams("chatId=c1")
+    vi.mocked(getChatMessages).mockResolvedValue([
+      { id: "m1", role: "user", content: "Rough day" },
+      { id: "m2", role: "assistant", content: "Want to talk about it?" },
+    ])
+
+    renderWithProviders(<ChatPage />)
+
+    expect(await screen.findByText("Rough day")).toBeVisible()
+    expect(screen.getByText("Want to talk about it?")).toBeVisible()
+    expect(getChatMessages).toHaveBeenCalledWith("c1")
+    expect(navigation.replace).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("opens a new chat about an entry by greeting the AI with the chat id", async () => {
+    navigation.params = new URLSearchParams("chatId=c2&entryId=e1")
+    vi.mocked(getEntryById).mockResolvedValue({
+      id: "e1",
+      title: "Big news",
+      content: "Got the job",
+    })
+
+    renderWithProviders(<ChatPage />)
+
+    expect(await screen.findByText("Got the job")).toBeVisible()
+    expect(screen.getByText("Big news")).toBeVisible()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(postedBodies()[0]).toMatchObject({
+      chatId: "c2",
+      entryId: "e1",
+      isPrivate: false,
+      message: {
+        role: "user",
+        content: 'I want to talk about my journal entry titled "Big news"',
+      },
+    })
+    expect(await screen.findByText("Hi there")).toBeVisible()
+  })
+
+  it("sends typed messages with the chat id from the URL", async () => {
+    navigation.params = new URLSearchParams("chatId=c3")
+
+    const { user } = renderWithProviders(<ChatPage />)
+
+    await user.type(
+      await screen.findByPlaceholderText("Type your message..."),
+      "Feeling better"
+    )
+    await user.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(postedBodies()[0]).toMatchObject({
+      chatId: "c3",
+      message: { content: "Feeling better" },
+    })
+  })
+})
