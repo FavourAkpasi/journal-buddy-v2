@@ -112,6 +112,7 @@ export const createSupabaseMock = ({
         Promise.resolve({ data: { url: null }, error: null })
       ),
       exchangeCodeForSession: vi.fn(() => Promise.resolve({ error: null })),
+      verifyOtp: vi.fn(() => Promise.resolve({ data: {}, error: null })),
     },
   }
 

@@ -1,77 +1,95 @@
-'use server'
+"use server"
 
-import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
-import { headers } from 'next/headers'
-import { createClient } from '@/lib/supabase/server'
+import { revalidatePath } from "next/cache"
+import { headers } from "next/headers"
+import { redirect } from "next/navigation"
 
-export async function login(formData: FormData) {
-    const supabase = await createClient()
+import { siteOrigin } from "@/lib/auth-redirect"
+import { createClient } from "@/lib/supabase/server"
 
-    const email = formData.get('email') as string
-    const password = formData.get('password') as string
+const MISSING_ORIGIN_ERROR = "Could not determine this site's address."
 
-    const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-    })
-
-    if (error) {
-        return { error: error.message }
-    }
-
-    revalidatePath('/', 'layout')
-    redirect('/')
+// Supabase must send users back to *this app* after they confirm their email
+// or approve Google sign-in. Derive it per request so Production, Previews and
+// localhost each round-trip to themselves (each must be in Supabase Auth's
+// Redirect URLs allow-list, or Supabase falls back to the Site URL).
+const authCallbackUrl = async () => {
+  const origin = siteOrigin(await headers())
+  return origin ? `${origin}/auth/callback` : null
 }
 
-export async function signup(formData: FormData) {
-    const supabase = await createClient()
+export const login = async (formData: FormData) => {
+  const supabase = await createClient()
 
-    const email = formData.get('email') as string
-    const password = formData.get('password') as string
-    const fullName = formData.get('fullName') as string
+  const email = formData.get("email") as string
+  const password = formData.get("password") as string
 
-    const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-            data: {
-                full_name: fullName,
-            },
-            emailRedirectTo: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/callback`,
-        },
-    })
+  const { error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  })
 
-    if (error) {
-        return { error: error.message }
-    }
+  if (error) {
+    return { error: error.message }
+  }
 
-    return { success: 'Check your email to continue sign in process' }
+  revalidatePath("/", "layout")
+  redirect("/")
 }
 
-export async function signout() {
-    const supabase = await createClient()
-    await supabase.auth.signOut()
-    revalidatePath('/', 'layout')
-    redirect('/login')
+export const signup = async (formData: FormData) => {
+  const callbackUrl = await authCallbackUrl()
+  if (!callbackUrl) return { error: MISSING_ORIGIN_ERROR }
+
+  const supabase = await createClient()
+
+  const email = formData.get("email") as string
+  const password = formData.get("password") as string
+  const fullName = formData.get("fullName") as string
+
+  const { error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: {
+        full_name: fullName,
+      },
+      emailRedirectTo: callbackUrl,
+    },
+  })
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  return { success: "Check your email to continue sign in process" }
 }
 
-export async function signInWithGoogle() {
-    const supabase = await createClient()
-    const origin = (await headers()).get('origin')
+export const signout = async () => {
+  const supabase = await createClient()
+  await supabase.auth.signOut()
+  revalidatePath("/", "layout")
+  redirect("/login")
+}
 
-    const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-            redirectTo: `${origin}/auth/callback`,
-        },
-    })
+export const signInWithGoogle = async () => {
+  const callbackUrl = await authCallbackUrl()
+  if (!callbackUrl) return { error: MISSING_ORIGIN_ERROR }
 
-    if (error) {
-        return { error: error.message }
-    }
+  const supabase = await createClient()
 
-    if (data.url) {
-        redirect(data.url)
-    }
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: callbackUrl,
+    },
+  })
+
+  if (error) {
+    return { error: error.message }
+  }
+
+  if (data.url) {
+    redirect(data.url)
+  }
 }

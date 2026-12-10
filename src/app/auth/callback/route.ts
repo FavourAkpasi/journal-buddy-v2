@@ -1,30 +1,28 @@
-import { NextResponse } from 'next/server'
-// The client you created from the Server-Side Auth instructions
-import { createClient } from '@/lib/supabase/server'
+import { NextResponse } from "next/server"
 
-export async function GET(request: Request) {
-    const { searchParams, origin } = new URL(request.url)
-    const code = searchParams.get('code')
-    // if "next" is in param, use it as the redirect URL
-    const next = searchParams.get('next') ?? '/'
+import {
+  AUTH_ERROR_PATH,
+  authRedirectUrl,
+  safeNextPath,
+} from "@/lib/auth-redirect"
+import { createClient } from "@/lib/supabase/server"
 
-    if (code) {
-        const supabase = await createClient()
-        const { error } = await supabase.auth.exchangeCodeForSession(code)
-        if (!error) {
-            const forwardedHost = request.headers.get('x-forwarded-host') // original origin before load balancer
-            const isLocalEnv = process.env.NODE_ENV === 'development'
-            if (isLocalEnv) {
-                // we can be sure that there is no load balancer in between, so no need to watch for X-Forwarded-Host
-                return NextResponse.redirect(`${origin}${next}`)
-            } else if (forwardedHost) {
-                return NextResponse.redirect(`https://${forwardedHost}${next}`)
-            } else {
-                return NextResponse.redirect(`${origin}${next}`)
-            }
-        }
+// PKCE code exchange: Google OAuth, and email confirmation links that use
+// Supabase's default `{{ .ConfirmationURL }}` template. The code verifier lives
+// in a cookie, so this only succeeds in the browser that started the flow —
+// links opened elsewhere land on the error page (the email is still confirmed).
+export const GET = async (request: Request) => {
+  const { searchParams } = new URL(request.url)
+  const code = searchParams.get("code")
+  const next = safeNextPath(searchParams.get("next"))
+
+  if (code) {
+    const supabase = await createClient()
+    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error) {
+      return NextResponse.redirect(authRedirectUrl(request, next))
     }
+  }
 
-    // return the user to an error page with instructions
-    return NextResponse.redirect(`${origin}/auth/auth-code-error`)
+  return NextResponse.redirect(authRedirectUrl(request, AUTH_ERROR_PATH))
 }
