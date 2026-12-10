@@ -44,7 +44,7 @@ export function EntryView({ entry }: { entry: Entry }) {
 
                         </Button>
                     </Link>
-                    <DeleteEntryButton id={entry.id} title={entry.title} />
+                    <DeleteEntryButton id={entry.id} title={entry.title} redirectTo="/entries" />
                 </div>
 
             </div>
