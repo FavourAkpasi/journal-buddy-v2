@@ -27,12 +27,12 @@ export const hobbyError = (
 }
 
 /** Server-side clean-up: normalise, drop blanks/duplicates/over-long ones, cap the count. */
-export const sanitizeHobbies = (hobbies: readonly string[]): string[] =>
-  hobbies
-    .map(normalizeHobby)
-    .filter((hobby) => hobby && hobby.length <= MAX_HOBBY_LENGTH)
-    .reduce<string[]>(
-      (kept, hobby) => (hasHobby(kept, hobby) ? kept : [...kept, hobby]),
-      []
-    )
-    .slice(0, MAX_HOBBIES)
+export const sanitizeHobbies = (hobbies: readonly string[]): string[] => {
+  const kept: string[] = []
+  for (const hobby of hobbies.map(normalizeHobby)) {
+    if (kept.length === MAX_HOBBIES) break
+    if (!hobby || hobby.length > MAX_HOBBY_LENGTH) continue
+    if (!hasHobby(kept, hobby)) kept.push(hobby)
+  }
+  return kept
+}

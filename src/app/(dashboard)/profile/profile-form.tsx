@@ -1,11 +1,15 @@
 "use client"
 
 import { useState, type KeyboardEvent } from "react"
+import { unstable_rethrow } from "next/navigation"
+import { zodResolver } from "@hookform/resolvers/zod"
 import type { User } from "@supabase/supabase-js"
 import { Plus, X } from "lucide-react"
+import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
+import * as z from "zod"
 
-import { SubmitButton } from "@/components/loading-button"
+import { LoadingButton } from "@/components/loading-button"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,12 +34,62 @@ import type { Profile } from "@/types/database"
 
 import { updateProfile } from "./actions"
 
+const MIN_AGE = 1
+const MAX_AGE = 120
+
+const isValidAge = (age: string) => {
+  if (age === "") return true
+  const value = Number(age)
+  return Number.isInteger(value) && value >= MIN_AGE && value <= MAX_AGE
+}
+
+const profileSchema = z.object({
+  fullName: z.string().max(100, "Keep your name under 100 characters."),
+  // The raw input value; "" means not set. The server re-validates.
+  age: z
+    .string()
+    .refine(
+      isValidAge,
+      `Age must be a whole number from ${MIN_AGE} to ${MAX_AGE}.`
+    ),
+  hobbies: z.array(z.string()).max(MAX_HOBBIES),
+})
+
+type ProfileFormValues = z.infer<typeof profileSchema>
+
+const toFormData = ({ fullName, age, hobbies }: ProfileFormValues) => {
+  const formData = new FormData()
+  formData.append("fullName", fullName)
+  formData.append("age", age)
+  hobbies.forEach((hobby) => formData.append("hobbies", hobby))
+  return formData
+}
+
 type ProfileFormProps = { user: User; profile: Profile | null }
 
 export const ProfileForm = ({ user, profile }: ProfileFormProps) => {
-  const [hobbies, setHobbies] = useState<string[]>(
-    profile?.preferences?.hobbies ?? []
-  )
+  const {
+    control,
+    formState: { errors, isDirty, isSubmitting },
+    handleSubmit,
+    register,
+    reset,
+    setValue,
+  } = useForm<ProfileFormValues>({
+    resolver: zodResolver(profileSchema),
+    // isDirty compares against these, so Save is only enabled after a real
+    // change, and disables again if the change is undone.
+    defaultValues: {
+      fullName: profile?.full_name ?? "",
+      age: profile?.preferences?.age ? String(profile.preferences.age) : "",
+      hobbies: profile?.preferences?.hobbies ?? [],
+    },
+  })
+  const hobbies = useWatch({ control, name: "hobbies" })
+  const setHobbies = (next: string[]) =>
+    setValue("hobbies", next, { shouldDirty: true })
+
+  // The hobby being typed; not a form value, so typing alone doesn't enable Save.
   const [draft, setDraft] = useState("")
   const [draftError, setDraftError] = useState<string | null>(null)
   // The hobby waiting for the user to confirm its removal. Kept after the
@@ -49,7 +103,7 @@ export const ProfileForm = ({ user, profile }: ProfileFormProps) => {
     const error = hobbyError(hobbies, draft)
     setDraftError(error)
     if (error) return
-    setHobbies((current) => [...current, normalizeHobby(draft)])
+    setHobbies([...hobbies, normalizeHobby(draft)])
     setDraft("")
   }
 
@@ -66,22 +120,28 @@ export const ProfileForm = ({ user, profile }: ProfileFormProps) => {
   }
 
   const confirmRemoval = () => {
-    setHobbies((current) => current.filter((h) => h !== pendingRemoval))
+    setHobbies(hobbies.filter((h) => h !== pendingRemoval))
     setIsConfirmOpen(false)
   }
 
-  const onSubmit = async (formData: FormData) => {
-    const result = await updateProfile(formData)
-
-    if (result.error) {
-      toast.error(result.error)
-    } else {
+  const onSubmit = async (values: ProfileFormValues) => {
+    try {
+      const result = await updateProfile(toFormData(values))
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
       toast.success(result.success)
+      // The saved values become the new baseline, so Save disables again.
+      reset(values)
+    } catch (error) {
+      unstable_rethrow(error)
+      toast.error("Something went wrong. Please try again.")
     }
   }
 
   return (
-    <form action={onSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="email">Email</Label>
         <Input id="email" value={user.email} disabled />
@@ -91,24 +151,30 @@ export const ProfileForm = ({ user, profile }: ProfileFormProps) => {
         <Label htmlFor="fullName">Full Name</Label>
         <Input
           id="fullName"
-          name="fullName"
-          defaultValue={profile?.full_name || ""}
           placeholder="e.g. John Doe"
+          aria-invalid={errors.fullName ? true : undefined}
+          {...register("fullName")}
         />
+        {errors.fullName && (
+          <p className="text-sm text-destructive">{errors.fullName.message}</p>
+        )}
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="age">Age</Label>
         <Input
           id="age"
-          name="age"
           type="number"
-          min={1}
-          max={120}
+          min={MIN_AGE}
+          max={MAX_AGE}
           step={1}
-          defaultValue={profile?.preferences?.age || ""}
           placeholder="e.g. 25"
+          aria-invalid={errors.age ? true : undefined}
+          {...register("age")}
         />
+        {errors.age && (
+          <p className="text-sm text-destructive">{errors.age.message}</p>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -167,14 +233,15 @@ export const ProfileForm = ({ user, profile }: ProfileFormProps) => {
                     <X className="size-3" aria-hidden="true" />
                   </button>
                 </Badge>
-                <input type="hidden" name="hobbies" value={hobby} />
               </li>
             ))}
           </ul>
         )}
       </div>
 
-      <SubmitButton>Save Changes</SubmitButton>
+      <LoadingButton type="submit" loading={isSubmitting} disabled={!isDirty}>
+        Save Changes
+      </LoadingButton>
 
       <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
         <AlertDialogContent>

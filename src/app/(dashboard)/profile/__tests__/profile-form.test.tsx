@@ -1,7 +1,9 @@
 import type { User } from "@supabase/supabase-js"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { toast } from "sonner"
 
 import {
+  deferred,
   renderWithProviders,
   screen,
   waitFor,
@@ -121,5 +123,97 @@ describe("ProfileForm", () => {
     const formData = vi.mocked(updateProfile).mock.calls[0][0]
     expect(formData.getAll("hobbies")).toEqual(["Chess", "Hiking"])
     expect(formData.get("age")).toBe("36")
+  })
+
+  describe("Save Changes", () => {
+    const saveButton = () =>
+      screen.getByRole("button", { name: "Save Changes" })
+
+    it("is disabled until something changes", () => {
+      renderForm(["Chess"])
+
+      expect(saveButton()).toBeDisabled()
+    })
+
+    it("enables on an edit and disables again when it's undone", async () => {
+      const { user } = renderForm()
+      const name = screen.getByLabelText("Full Name")
+
+      await user.type(name, "x")
+      expect(saveButton()).toBeEnabled()
+
+      await user.type(name, "{Backspace}")
+      expect(saveButton()).toBeDisabled()
+    })
+
+    it("stays disabled while a hobby is only being typed", async () => {
+      const { user } = renderForm()
+
+      await user.type(screen.getByLabelText("Hobbies"), "Chess")
+
+      expect(saveButton()).toBeDisabled()
+    })
+
+    it("enables when a hobby is added, and disables when it's removed again", async () => {
+      const { user } = renderForm(["Chess"])
+
+      await user.type(screen.getByLabelText("Hobbies"), "Hiking{Enter}")
+      expect(saveButton()).toBeEnabled()
+
+      await user.click(screen.getByRole("button", { name: "Remove Hiking" }))
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", {
+          name: "Remove",
+        })
+      )
+      expect(saveButton()).toBeDisabled()
+    })
+
+    it("spins while saving, then disables once the change is saved", async () => {
+      const request = deferred<{ success: string }>()
+      vi.mocked(updateProfile).mockReturnValue(request.promise as never)
+      const { user } = renderForm()
+
+      await user.type(screen.getByLabelText("Age"), "{Backspace}{Backspace}40")
+      await user.click(saveButton())
+
+      await waitFor(() =>
+        expect(saveButton()).toHaveAttribute("aria-busy", "true")
+      )
+      expect(saveButton()).toBeDisabled()
+
+      request.resolve({ success: "Profile updated successfully" })
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith(
+          "Profile updated successfully"
+        )
+      )
+      expect(saveButton()).not.toHaveAttribute("aria-busy")
+      expect(saveButton()).toBeDisabled()
+    })
+
+    it("stays enabled after a failed save so the user can retry", async () => {
+      vi.mocked(updateProfile).mockResolvedValue({ error: "db down" })
+      const { user } = renderForm()
+
+      await user.type(screen.getByLabelText("Full Name"), " Lovelace")
+      await user.click(saveButton())
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("db down"))
+      expect(saveButton()).toBeEnabled()
+    })
+
+    it("shows an invalid age instead of submitting", async () => {
+      const { user } = renderForm()
+
+      await user.clear(screen.getByLabelText("Age"))
+      await user.type(screen.getByLabelText("Age"), "200")
+      await user.click(saveButton())
+
+      expect(
+        await screen.findByText("Age must be a whole number from 1 to 120.")
+      ).toBeInTheDocument()
+      expect(updateProfile).not.toHaveBeenCalled()
+    })
   })
 })
