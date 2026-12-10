@@ -1,20 +1,19 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { embed } from "ai"
 import { revalidatePath } from "next/cache"
 
 import { createSupabaseMock, formDataOf } from "@tests/integration"
 
+import { embedEntry } from "@/lib/ai/embeddings"
 import { createClient } from "@/lib/supabase/server"
 
 import { createEntry } from "../actions"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
-vi.mock("ai", () => ({ embed: vi.fn() }))
-vi.mock("@ai-sdk/google", () => ({
-  google: { textEmbeddingModel: (id: string) => ({ modelId: id }) },
-}))
+vi.mock("@/lib/ai/embeddings", () => ({ embedEntry: vi.fn() }))
+
+const VECTOR = Array.from({ length: 768 }, (_, i) => i / 768)
 
 const validEntry = {
   title: "A good day",
@@ -31,9 +30,7 @@ const useSupabase = (options?: Parameters<typeof createSupabaseMock>[0]) => {
 describe("createEntry", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {})
-    vi.mocked(embed).mockResolvedValue({
-      embedding: Array.from({ length: 3072 }, (_, i) => i),
-    } as never)
+    vi.mocked(embedEntry).mockResolvedValue(VECTOR)
   })
 
   it("rejects signed-out users", async () => {
@@ -42,7 +39,7 @@ describe("createEntry", () => {
     expect(await createEntry(formDataOf(validEntry))).toEqual({
       error: "Not authenticated",
     })
-    expect(embed).not.toHaveBeenCalled()
+    expect(embedEntry).not.toHaveBeenCalled()
   })
 
   it("requires a title and content", async () => {
@@ -53,7 +50,7 @@ describe("createEntry", () => {
     expect(result).toEqual({ error: "Title and content are required" })
   })
 
-  it("embeds title + plain text and stores a 768-dim vector", async () => {
+  it("embeds the title and plain text and stores the vector", async () => {
     const supabase = useSupabase({
       tables: { entries: { data: { id: "entry-1" }, error: null } },
     })
@@ -64,9 +61,7 @@ describe("createEntry", () => {
       success: "Entry created successfully",
       entryId: "entry-1",
     })
-    expect(vi.mocked(embed).mock.calls[0][0]).toMatchObject({
-      value: "A good day\n\nWent for a walk.",
-    })
+    expect(embedEntry).toHaveBeenCalledWith("A good day", "Went for a walk.")
 
     const [insert] = supabase.queriesFor("entries")
     const [row] = insert.argsOf("insert") as [Record<string, unknown>]
@@ -75,8 +70,24 @@ describe("createEntry", () => {
       title: validEntry.title,
       content: validEntry.content,
     })
-    expect(row.embedding).toHaveLength(768)
+    expect(row.embedding).toBe(VECTOR)
     expect(revalidatePath).toHaveBeenCalledWith("/entries")
+  })
+
+  it("falls back to text from the HTML when plain text is missing", async () => {
+    useSupabase({ tables: { entries: { data: { id: "entry-1" } } } })
+
+    await createEntry(
+      formDataOf({
+        title: "A good day",
+        content: "<p>Went for a <strong>walk</strong>.</p><p>Felt calm.</p>",
+      })
+    )
+
+    expect(embedEntry).toHaveBeenCalledWith(
+      "A good day",
+      "Went for a walk.\n\nFelt calm."
+    )
   })
 
   it("surfaces database errors", async () => {
@@ -91,7 +102,7 @@ describe("createEntry", () => {
 
   it("returns a friendly error when embedding fails", async () => {
     useSupabase()
-    vi.mocked(embed).mockRejectedValue(new Error("quota"))
+    vi.mocked(embedEntry).mockRejectedValue(new Error("quota"))
 
     expect(await createEntry(formDataOf(validEntry))).toEqual({
       error: "Failed to process entry. Please try again.",

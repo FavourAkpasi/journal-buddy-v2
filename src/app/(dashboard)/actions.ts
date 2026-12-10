@@ -1,8 +1,8 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { google } from '@ai-sdk/google'
-import { embed } from 'ai'
+import { embedEntry } from '@/lib/ai/embeddings'
+import { htmlToPlainText } from '@/lib/html-to-text'
 import { revalidatePath } from 'next/cache'
 
 export async function createEntry(formData: FormData) {
@@ -15,18 +15,16 @@ export async function createEntry(formData: FormData) {
 
     const title = formData.get('title') as string
     const content = formData.get('content') as string
-    const plainText = formData.get('plainText') as string // For embedding
+    // The editor's plain text, for embedding; fall back to the HTML if absent.
+    const plainText =
+        (formData.get('plainText') as string | null) || htmlToPlainText(content ?? '')
 
     if (!title || !content) {
         return { error: 'Title and content are required' }
     }
 
     try {
-        // Generate embedding for the entry content
-        const { embedding } = await embed({
-            model: google.textEmbeddingModel('gemini-embedding-001'),
-            value: `${title}\n\n${plainText}`,
-        })
+        const embedding = await embedEntry(title, plainText)
 
         const { data: insertedEntry, error } = await supabase
             .from('entries')
@@ -34,7 +32,7 @@ export async function createEntry(formData: FormData) {
                 user_id: user.id,
                 title,
                 content, // HTML content
-                embedding: embedding.length > 768 ? embedding.slice(0, 768) : embedding,
+                embedding,
             })
             .select('id')
             .single()

@@ -27,6 +27,7 @@ npm run test           # Vitest run (once)
 npm run test:watch     # Vitest watch
 npm run test:coverage  # Vitest + v8 coverage → coverage/ (fails below thresholds)
 npm run doctor         # React Doctor full scan (0–100 health score)
+npm run reembed        # Re-embed all entries (dry run; -- --apply to write; needs SUPABASE_SERVICE_ROLE_KEY)
 ```
 
 Run a single test file or filter:
@@ -66,9 +67,13 @@ data flows through the app.
 - **Supabase clients**: `@/lib/supabase/server` in server code,
   `@/lib/supabase/client` in client components. Never import the server client
   into a `"use client"` file.
-- **Embeddings**: every place that embeds text (entry create, entry update, chat
-  query) must use the **same model and dimension** as `entries.embedding`
-  (`vector(768)`), or similarity search silently returns garbage.
+- **Embeddings**: only ever embed through `src/lib/ai/embeddings.ts`
+  (`embedEntry` for entries, `embedQuery` for chat search) — never call `embed`
+  directly. It pins the model (`gemini-embedding-001`), the 768 dims of
+  `entries.embedding` and the retrieval task types; mixing any of them makes
+  similarity search silently return garbage. If you change any of them, run
+  `npm run reembed` against production afterwards. Derive plain text from
+  entry HTML with `htmlToPlainText` (`src/lib/html-to-text.ts`).
 - **Secrets**: only `NEXT_PUBLIC_*` vars may be read in client code.
   `GOOGLE_GENERATIVE_AI_API_KEY` and `SENTRY_AUTH_TOKEN` are server/build only.
   Document every new var in `.env.example`.

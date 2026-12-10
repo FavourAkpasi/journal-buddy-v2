@@ -15,7 +15,10 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
-    include: ["src/**/__tests__/**/*.test.{ts,tsx}"],
+    include: [
+      "src/**/__tests__/**/*.test.{ts,tsx}",
+      "scripts/**/__tests__/**/*.test.ts",
+    ],
     coverage: {
       provider: "v8",
       // `json-summary` + `json` are required by davelosert/vitest-coverage-report-action.
@@ -35,10 +38,10 @@ export default defineConfig({
       // A floor, not a target: set just under the current numbers so coverage
       // can only go up. Ratchet these up as tests are added.
       thresholds: {
-        statements: 38,
-        branches: 37,
-        functions: 29,
-        lines: 38,
+        statements: 41,
+        branches: 40,
+        functions: 33,
+        lines: 41,
       },
     },
   },

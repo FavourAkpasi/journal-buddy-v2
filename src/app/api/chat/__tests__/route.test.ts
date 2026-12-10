@@ -1,20 +1,18 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { embed, generateText } from "ai"
+import { generateText } from "ai"
 
 import { createSupabaseMock } from "@tests/integration"
 
+import { embedQuery } from "@/lib/ai/embeddings"
 import { createClient } from "@/lib/supabase/server"
 
 import { POST } from "../route"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
-vi.mock("ai", () => ({ embed: vi.fn(), generateText: vi.fn() }))
-vi.mock("@ai-sdk/google", () => ({
-  google: Object.assign((id: string) => ({ modelId: id }), {
-    textEmbeddingModel: (id: string) => ({ modelId: id }),
-  }),
-}))
+vi.mock("ai", () => ({ generateText: vi.fn() }))
+vi.mock("@/lib/ai/embeddings", () => ({ embedQuery: vi.fn() }))
+vi.mock("@ai-sdk/google", () => ({ google: (id: string) => ({ modelId: id }) }))
 
 type ChatBody = {
   message: { content: string }
@@ -46,7 +44,7 @@ const systemPrompt = () =>
 describe("POST /api/chat", () => {
   beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {})
-    vi.mocked(embed).mockResolvedValue({ embedding: [0.1, 0.2] } as never)
+    vi.mocked(embedQuery).mockResolvedValue([0.1, 0.2])
     vi.mocked(generateText).mockResolvedValue({ text: "Sounds hard." } as never)
   })
 
@@ -75,10 +73,12 @@ describe("POST /api/chat", () => {
       role: "assistant",
       content: "Sounds hard.",
     })
-    expect(supabase.client.rpc).toHaveBeenCalledWith(
-      "match_documents",
-      expect.objectContaining({ match_count: 5, match_threshold: 0.5 })
-    )
+    expect(embedQuery).toHaveBeenCalledWith("How have I been feeling?")
+    expect(supabase.client.rpc).toHaveBeenCalledWith("match_documents", {
+      query_embedding: [0.1, 0.2],
+      match_count: 5,
+      match_threshold: 0.5,
+    })
     expect(systemPrompt()).toContain("Title: Rainy Tuesday")
 
     const saved = supabase
@@ -99,7 +99,7 @@ describe("POST /api/chat", () => {
 
     await POST(chatRequest({ entryId: "e1" }))
 
-    expect(embed).not.toHaveBeenCalled()
+    expect(embedQuery).not.toHaveBeenCalled()
     expect(systemPrompt()).toContain("Title: Big news")
   })
 
@@ -115,7 +115,7 @@ describe("POST /api/chat", () => {
 
   it("still answers when the RAG search fails", async () => {
     useSupabase()
-    vi.mocked(embed).mockRejectedValue(new Error("embed down"))
+    vi.mocked(embedQuery).mockRejectedValue(new Error("embed down"))
 
     const res = await POST(chatRequest())
 
