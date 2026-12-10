@@ -156,6 +156,40 @@ describe("POST /api/chat", () => {
     expect(reportError).not.toHaveBeenCalled()
   })
 
+  it("introduces itself with the user's name for the AI", async () => {
+    const supabase = useSupabase({
+      tables: {
+        profiles: {
+          data: { preferences: { ai_name: "Sage", proactive_mode: false } },
+        },
+      },
+    })
+
+    await POST(chatRequest())
+
+    expect(systemPrompt()).toMatch(/^You are Sage, /)
+    expect(systemPrompt()).toContain("Don't suggest new topics")
+    expect(supabase.queriesFor("profiles")[0].argsOf("eq")).toEqual([
+      "id",
+      "user-1",
+    ])
+  })
+
+  it("falls back to JournalBuddy if the preferences can't be read", async () => {
+    useSupabase({
+      tables: { profiles: { error: { message: "timeout" } } },
+    })
+
+    const res = await POST(chatRequest())
+
+    expect(res.status).toBe(200)
+    expect(systemPrompt()).toMatch(/^You are JournalBuddy, /)
+    expect(reportError).toHaveBeenCalledWith(
+      { message: "timeout" },
+      { action: "chat.read_preferences" }
+    )
+  })
+
   it("returns 500 when generation fails", async () => {
     useSupabase()
     vi.mocked(generateText).mockRejectedValue(new Error("model down"))

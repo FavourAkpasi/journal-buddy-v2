@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import { sanitizeHobbies } from "@/lib/hobbies"
 import { reportError } from "@/lib/report-error"
+import { readPreferences } from "@/lib/supabase/preferences"
 import { createClient } from "@/lib/supabase/server"
 
 const MIN_AGE = 1
@@ -41,6 +42,16 @@ export const updateProfile = async (formData: FormData) => {
     }
   }
 
+  // Merge, so the AI preferences saved from Settings are kept.
+  const { preferences, error: readError } = await readPreferences(
+    supabase,
+    user.id
+  )
+  if (readError) {
+    reportError(readError, { action: "profile.read_preferences" })
+    return { error: "Couldn't load your profile. Please try again." }
+  }
+
   // The sidebar reads the name from the auth user's metadata.
   const { error: metadataError } = await supabase.auth.updateUser({
     data: { full_name: fullName },
@@ -53,7 +64,7 @@ export const updateProfile = async (formData: FormData) => {
     .from("profiles")
     .update({
       full_name: fullName,
-      preferences: { age, hobbies },
+      preferences: { ...preferences, age, hobbies },
       updated_at: new Date().toISOString(),
     })
     .eq("id", user.id)

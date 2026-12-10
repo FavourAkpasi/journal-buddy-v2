@@ -1,11 +1,11 @@
 "use client"
 
+import { unstable_rethrow } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
-import * as z from "zod"
 
-import { Button } from "@/components/ui/button"
+import { LoadingButton } from "@/components/loading-button"
 import {
   Card,
   CardContent,
@@ -17,36 +17,45 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import {
+  DEFAULT_AI_NAME,
+  MAX_AI_NAME_LENGTH,
+  aiPreferencesSchema,
+  type AiPreferences,
+} from "@/lib/ai-preferences"
 
-const aiPreferencesSchema = z.object({
-  aiName: z
-    .string()
-    .refine((name) => name.trim().length > 0, "Give your companion a name.")
-    .refine(
-      (name) => name.trim().length <= 40,
-      "Keep the name under 40 characters."
-    ),
-  proactiveMode: z.boolean(),
-})
+import { updateAiPreferences } from "./actions"
 
-type AiPreferencesValues = z.infer<typeof aiPreferencesSchema>
+type AiPreferencesFormProps = { defaultValues: AiPreferences }
 
-// NOTE: these preferences aren't persisted yet — saving only confirms locally.
-export const AiPreferencesForm = () => {
+export const AiPreferencesForm = ({
+  defaultValues,
+}: AiPreferencesFormProps) => {
   const {
     control,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, isSubmitting },
     handleSubmit,
     register,
     reset,
-  } = useForm<AiPreferencesValues>({
+  } = useForm<AiPreferences>({
     resolver: zodResolver(aiPreferencesSchema),
-    defaultValues: { aiName: "JournalBuddy", proactiveMode: true },
+    defaultValues,
   })
 
-  const onSubmit = (values: AiPreferencesValues) => {
-    toast.success("Preferences saved")
-    reset(values)
+  const onSubmit = async (values: AiPreferences) => {
+    try {
+      const result = await updateAiPreferences(values)
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
+      toast.success(result.success)
+      // The saved values become the new baseline, so Save disables again.
+      reset(values)
+    } catch (error) {
+      unstable_rethrow(error)
+      toast.error("Something went wrong. Please try again.")
+    }
   }
 
   return (
@@ -55,7 +64,7 @@ export const AiPreferencesForm = () => {
         <CardHeader>
           <CardTitle>AI Companion</CardTitle>
           <CardDescription>
-            Customize how JournalBuddy interacts with you.
+            Customize how your AI companion talks with you.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -63,7 +72,8 @@ export const AiPreferencesForm = () => {
             <Label htmlFor="ai-name">AI Name</Label>
             <Input
               id="ai-name"
-              placeholder="e.g. JournalBuddy"
+              placeholder={`e.g. ${DEFAULT_AI_NAME}`}
+              maxLength={MAX_AI_NAME_LENGTH}
               aria-invalid={errors.aiName ? true : undefined}
               {...register("aiName")}
             />
@@ -102,9 +112,13 @@ export const AiPreferencesForm = () => {
           </div>
         </CardContent>
         <CardFooter>
-          <Button type="submit" disabled={!isDirty}>
+          <LoadingButton
+            type="submit"
+            loading={isSubmitting}
+            disabled={!isDirty}
+          >
             Save Changes
-          </Button>
+          </LoadingButton>
         </CardFooter>
       </Card>
     </form>
