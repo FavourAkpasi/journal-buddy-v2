@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
-import { embed, generateText } from 'ai'
+import { generateText } from 'ai'
 import { google } from '@ai-sdk/google'
+import { embedQuery } from '@/lib/ai/embeddings'
 import type { MatchedDocument } from '@/types/database'
 
 export const maxDuration = 30
@@ -34,10 +35,7 @@ export async function POST(req: Request) {
     } else {
         // Otherwise, perform RAG search
         try {
-            const { embedding } = await embed({
-                model: google.textEmbeddingModel('text-embedding-004'),
-                value: userMessage,
-            })
+            const embedding = await embedQuery(userMessage)
 
             const { data: documents } = await supabase.rpc('match_documents', {
                 query_embedding: embedding,

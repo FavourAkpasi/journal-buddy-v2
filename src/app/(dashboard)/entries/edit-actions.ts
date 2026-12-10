@@ -1,8 +1,8 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { google } from '@ai-sdk/google'
-import { embed } from 'ai'
+import { embedEntry } from '@/lib/ai/embeddings'
+import { htmlToPlainText } from '@/lib/html-to-text'
 import { revalidatePath } from 'next/cache'
 
 export async function updateEntry(formData: FormData) {
@@ -16,18 +16,17 @@ export async function updateEntry(formData: FormData) {
     const id = formData.get('id') as string
     const title = formData.get('title') as string
     const content = formData.get('content') as string
-    const plainText = formData.get('plainText') as string
+    // The edit form only has the editor's plain text if the body was edited
+    // (e.g. not for a title-only change), so derive it from the HTML otherwise.
+    const plainText =
+        (formData.get('plainText') as string | null) || htmlToPlainText(content ?? '')
 
     if (!id || !title || !content) {
         return { error: 'Missing required fields' }
     }
 
     try {
-        // Generate new embedding
-        const { embedding } = await embed({
-            model: google.textEmbeddingModel('text-embedding-004'),
-            value: `${title}\n\n${plainText}`,
-        })
+        const embedding = await embedEntry(title, plainText)
 
         const { error } = await supabase
             .from('entries')

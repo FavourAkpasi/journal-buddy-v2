@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { embed } from "ai"
 
 import { createSupabaseMock, formDataOf } from "@tests/integration"
 
+import { embedEntry } from "@/lib/ai/embeddings"
 import { createClient } from "@/lib/supabase/server"
 
 import { deleteEntry } from "../actions"
@@ -11,10 +11,7 @@ import { updateEntry } from "../edit-actions"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
-vi.mock("ai", () => ({ embed: vi.fn() }))
-vi.mock("@ai-sdk/google", () => ({
-  google: { textEmbeddingModel: (id: string) => ({ modelId: id }) },
-}))
+vi.mock("@/lib/ai/embeddings", () => ({ embedEntry: vi.fn() }))
 
 const useSupabase = (options?: Parameters<typeof createSupabaseMock>[0]) => {
   const supabase = createSupabaseMock(options)
@@ -49,7 +46,7 @@ describe("deleteEntry", () => {
 describe("updateEntry", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {})
-    vi.mocked(embed).mockResolvedValue({ embedding: [0.1, 0.2] } as never)
+    vi.mocked(embedEntry).mockResolvedValue([0.1, 0.2])
   })
 
   it("requires id, title and content", async () => {
@@ -76,5 +73,37 @@ describe("updateEntry", () => {
     expect(query.calls).toEqual(
       expect.arrayContaining([{ method: "eq", args: ["user_id", "user-1"] }])
     )
+  })
+
+  it("embeds with the editor's plain text when the body was edited", async () => {
+    useSupabase()
+
+    await updateEntry(
+      formDataOf({ id: "e1", title: "t", content: "<p>c</p>", plainText: "c" })
+    )
+
+    expect(embedEntry).toHaveBeenCalledWith("t", "c")
+  })
+
+  it("derives plain text from the HTML for a title-only edit", async () => {
+    useSupabase()
+
+    await updateEntry(
+      formDataOf({ id: "e1", title: "New title", content: "<p>Old body</p>" })
+    )
+
+    expect(embedEntry).toHaveBeenCalledWith("New title", "Old body")
+  })
+
+  it("returns an error when embedding fails", async () => {
+    const supabase = useSupabase()
+    vi.mocked(embedEntry).mockRejectedValue(new Error("model gone"))
+
+    const result = await updateEntry(
+      formDataOf({ id: "e1", title: "t", content: "<p>c</p>" })
+    )
+
+    expect(result).toEqual({ error: "Failed to update entry" })
+    expect(supabase.queriesFor("entries")).toHaveLength(0)
   })
 })
