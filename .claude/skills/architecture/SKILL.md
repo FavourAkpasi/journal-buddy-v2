@@ -59,9 +59,11 @@ Auth) and Google Gemini via the Vercel AI SDK.
 `createEntry` / `updateEntry` (server actions):
 
 1. `getUser()` → reject if signed out.
-2. `embed({ model: google.textEmbeddingModel(...), value: "title\n\nplainText" })`.
-3. Insert/update the row with the embedding (truncated to 768 dims to fit the
-   column), scoped by `user_id`.
+2. `embedEntry(title, plainText)` from `src/lib/ai/embeddings.ts`
+   (`gemini-embedding-001`, 768 dims, task type `RETRIEVAL_DOCUMENT`). When
+   `plainText` is missing (e.g. a title-only edit) it's derived from the HTML
+   with `htmlToPlainText`.
+3. Insert/update the row with the embedding, scoped by `user_id`.
 4. `revalidatePath` the affected routes.
 
 ## Chat (RAG) path — `POST /api/chat`
@@ -71,7 +73,8 @@ Body: `{ message: { content }, chatId, entryId?, isPrivate }`.
 1. `getUser()` → 401 if signed out.
 2. Context:
    - `entryId` given → load that one entry (scoped by `user_id`).
-   - otherwise → embed the user message and call
+   - otherwise → `embedQuery(message)` (same model and size, task type
+     `RETRIEVAL_QUERY`) and call
      `rpc("match_documents", { match_threshold: 0.5, match_count: 5 })`.
      Failures are swallowed — the chat still answers without context.
 3. If not private: upsert the `chats` row (duplicate-key `23505` ignored) and
@@ -84,6 +87,13 @@ Body: `{ message: { content }, chatId, entryId?, isPrivate }`.
 Private Mode writes nothing to the database. Chat history is loaded on the
 client via the `getChatMessages` server action; only the latest user message is
 sent to the model (no multi-turn history in the prompt).
+
+## Re-embedding (backfill)
+
+`scripts/reembed-entries.ts` (`npm run reembed`) re-embeds every entry with
+`embedEntry` + `htmlToPlainText` using the Supabase service role key. Dry run by
+default; `-- --apply` writes. Run it whenever the embedding model, size or task
+type changes.
 
 ## Inspirations
 
