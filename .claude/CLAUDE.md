@@ -85,6 +85,16 @@ data flows through the app.
 - **Avoid `useEffect`** unless syncing with something external; derive values
   during render instead.
 - **Forms** use react-hook-form + zod (see `src/app/login/page.tsx`).
+- **Buttons that send a request** must show a spinner and be disabled while it's
+  in flight: `LoadingButton` (`loading` prop) or, inside `<form action={…}>`,
+  `SubmitButton` from `@/components/loading-button`. Never drive a form action's
+  button from a `useState` flag — state set inside a form action isn't rendered
+  until it finishes; `SubmitButton` uses `useFormStatus`. Deletes use
+  `ConfirmDeleteButton`.
+- **Client `try/catch` around server actions**: call `unstable_rethrow(error)`
+  (from `next/navigation`) first in the `catch` — an action that `redirect()`s
+  rejects on the client with a redirect error Next must handle. Reset loading
+  flags in `finally`.
 - **Types**: Supabase row shapes live in `src/types/database.ts` (hand-written,
   keep in sync with `supabase/schema.sql`); the auth user is `User` from
   `@supabase/supabase-js`.
@@ -119,6 +129,9 @@ data flows through the app.
   — `vi.mock` hoisting breaks if `vi` comes from anywhere else. Import helpers
   (`renderWithProviders`, `createSupabaseMock`, `formDataOf`, RTL's `screen`…)
   from `@tests/integration`.
+- **Loading states**: hold a request in flight with `deferred()` from
+  `@tests/integration`, assert the button is disabled/`aria-busy`, then
+  `resolve` it.
 - **Components**: render with `renderWithProviders` (TanStack Query with a fresh
   no-retry client + next-themes). It returns a `user` from `userEvent.setup()`.
   Prefer `userEvent` over `fireEvent`; select by role/label before text.

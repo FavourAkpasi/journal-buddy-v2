@@ -1,16 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { SubmitButton } from '@/components/loading-button'
 import { Input } from '@/components/ui/input'
 import { Editor } from '@/components/editor'
 import { createEntry } from './actions'
 import { toast } from 'sonner'
-import { Loader2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 export function NewEntryForm() {
-    const [isLoading, setIsLoading] = useState(false)
     const [content, setContent] = useState('')
     const [plainText, setPlainText] = useState('')
     const router = useRouter()
@@ -21,12 +19,10 @@ export function NewEntryForm() {
             return
         }
 
-        setIsLoading(true)
         formData.append('content', content)
         formData.append('plainText', plainText)
 
         const result = await createEntry(formData)
-        setIsLoading(false)
 
         if (result.error) {
             toast.error(result.error)
@@ -64,10 +60,9 @@ export function NewEntryForm() {
             </div>
 
             <div className="flex justify-end">
-                <Button type="submit" disabled={isLoading || !content || content === '<p></p>'} size="lg">
-                    {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                <SubmitButton disabled={!content || content === '<p></p>'} size="lg">
                     Save Entry
-                </Button>
+                </SubmitButton>
             </div>
         </form>
     )
