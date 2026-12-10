@@ -1,69 +1,81 @@
-'use client'
+"use client"
 
-import { useState } from 'react'
-import { SubmitButton } from '@/components/loading-button'
-import { Input } from '@/components/ui/input'
-import { Editor } from '@/components/editor'
-import { createEntry } from './actions'
-import { toast } from 'sonner'
-import { useRouter } from 'next/navigation'
+import { useRouter } from "next/navigation"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm } from "react-hook-form"
+import { toast } from "sonner"
 
-export function NewEntryForm() {
-    const [content, setContent] = useState('')
-    const [plainText, setPlainText] = useState('')
-    const router = useRouter()
+import { EntryEditorField } from "@/components/entry-editor-field"
+import { LoadingButton } from "@/components/loading-button"
+import { Input } from "@/components/ui/input"
+import {
+  MAX_TITLE_LENGTH,
+  entryFormData,
+  entrySchema,
+  type EntryFormValues,
+} from "@/lib/entry-form"
 
-    async function onSubmit(formData: FormData) {
-        if (!content || content === '<p></p>') {
-            toast.error('Please write something in your journal entry')
-            return
-        }
+import { createEntry } from "./actions"
 
-        formData.append('content', content)
-        formData.append('plainText', plainText)
+export const NewEntryForm = () => {
+  const router = useRouter()
+  const {
+    control,
+    formState: { errors, isSubmitting, isValid },
+    handleSubmit,
+    register,
+  } = useForm<EntryFormValues>({
+    resolver: zodResolver(entrySchema),
+    // Validate as the user types so Save enables once there's a title and body.
+    mode: "onChange",
+    defaultValues: { title: "", content: "" },
+  })
 
-        const result = await createEntry(formData)
+  const onSubmit = async (values: EntryFormValues) => {
+    const result = await createEntry(entryFormData(values))
 
-        if (result.error) {
-            toast.error(result.error)
-        } else {
-            toast.success(result.success)
-            // Reset form
-            setContent('')
-            setPlainText('')
-            // Redirect to the new entry view
-            if (result.entryId) {
-                router.push(`/entries/${result.entryId}`)
-            }
-        }
+    if (result.error) {
+      toast.error(result.error)
+      return
     }
+    toast.success(result.success)
+    if (result.entryId) {
+      router.push(`/entries/${result.entryId}`)
+    }
+  }
 
-    return (
-        <form action={onSubmit} className="space-y-4 max-w-3xl mx-auto">
-            <div className="space-y-2">
-                <Input
-                    name="title"
-                    placeholder="Entry Title (e.g., A Day at the Park)"
-                    className="text-lg font-semibold"
-                    required
-                />
-            </div>
+  return (
+    <form
+      onSubmit={handleSubmit(onSubmit)}
+      noValidate
+      className="mx-auto max-w-3xl space-y-4"
+    >
+      <div className="space-y-2">
+        <Input
+          placeholder="Entry Title (e.g., A Day at the Park)"
+          aria-label="Entry title"
+          className="text-lg font-semibold"
+          maxLength={MAX_TITLE_LENGTH}
+          aria-invalid={errors.title ? true : undefined}
+          {...register("title")}
+        />
+        {errors.title && (
+          <p className="text-sm text-destructive">{errors.title.message}</p>
+        )}
+      </div>
 
-            <div className="min-h-[400px]">
-                <Editor
-                    content={content}
-                    onChange={(html, text) => {
-                        setContent(html)
-                        setPlainText(text)
-                    }}
-                />
-            </div>
+      <EntryEditorField control={control} />
 
-            <div className="flex justify-end">
-                <SubmitButton disabled={!content || content === '<p></p>'} size="lg">
-                    Save Entry
-                </SubmitButton>
-            </div>
-        </form>
-    )
+      <div className="flex justify-end">
+        <LoadingButton
+          type="submit"
+          size="lg"
+          loading={isSubmitting}
+          disabled={!isValid}
+        >
+          Save Entry
+        </LoadingButton>
+      </div>
+    </form>
+  )
 }

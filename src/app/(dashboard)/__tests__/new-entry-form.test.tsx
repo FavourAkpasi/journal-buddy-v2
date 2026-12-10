@@ -30,7 +30,7 @@ vi.mock("@/components/editor", () => ({
 }))
 
 const fillIn = async (user: ReturnType<typeof renderWithProviders>["user"]) => {
-  await user.type(screen.getByPlaceholderText(/Entry Title/), "A good day")
+  await user.type(screen.getByLabelText("Entry title"), "A good day")
   await user.type(screen.getByLabelText("Entry body"), "Went for a walk")
 }
 
@@ -78,5 +78,28 @@ describe("NewEntryForm", () => {
       content: "<p>Went for a walk</p>",
       plainText: "Went for a walk",
     })
+  })
+
+  it("stays disabled until there's both a title and a body", async () => {
+    const { user } = renderWithProviders(<NewEntryForm />)
+    const save = screen.getByRole("button", { name: "Save Entry" })
+
+    await user.type(screen.getByLabelText("Entry body"), "Went for a walk")
+    expect(save).toBeDisabled()
+
+    await user.type(screen.getByLabelText("Entry title"), "A good day")
+    await waitFor(() => expect(save).toBeEnabled())
+  })
+
+  it("explains a blank title", async () => {
+    const { user } = renderWithProviders(<NewEntryForm />)
+    const title = screen.getByLabelText("Entry title")
+
+    await user.type(title, "x")
+    await user.clear(title)
+
+    expect(
+      await screen.findByText("Give your entry a title.")
+    ).toBeInTheDocument()
   })
 })

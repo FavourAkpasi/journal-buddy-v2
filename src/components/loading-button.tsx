@@ -1,7 +1,6 @@
 "use client"
 
 import type { ComponentProps, ReactNode } from "react"
-import { useFormStatus } from "react-dom"
 import { Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -33,16 +32,3 @@ export const LoadingButton = ({
     {children}
   </Button>
 )
-
-type SubmitButtonProps = Omit<LoadingButtonProps, "loading" | "type">
-
-/**
- * Submit button for `<form action={…}>`. Reads the form's pending state with
- * `useFormStatus` — component state set inside a form action isn't rendered
- * until the action finishes, so a manual `isLoading` flag never shows.
- * Must be rendered inside the `<form>`.
- */
-export const SubmitButton = (props: SubmitButtonProps) => {
-  const { pending } = useFormStatus()
-  return <LoadingButton type="submit" loading={pending} {...props} />
-}

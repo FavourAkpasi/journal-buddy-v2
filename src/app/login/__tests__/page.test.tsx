@@ -67,6 +67,15 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: "Login" })).toBeEnabled()
   })
 
+  it("logs in when Enter is pressed in the password field", async () => {
+    const { user } = renderWithProviders(<LoginPage />)
+    await user.type(screen.getByLabelText("Email"), "ada@example.com")
+    await user.type(screen.getByLabelText("Password"), "secret123{Enter}")
+
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(1))
+    expect(signInWithGoogle).not.toHaveBeenCalled()
+  })
+
   it("shows a Google sign-in error instead of spinning forever", async () => {
     vi.mocked(signInWithGoogle).mockResolvedValue({ error: "OAuth disabled" })
     const { user } = renderWithProviders(<LoginPage />)

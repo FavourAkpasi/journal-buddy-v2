@@ -124,6 +124,27 @@ describe("ChatPage", () => {
     })
   })
 
+  it("sends on Enter and clears the input", async () => {
+    navigation.params = new URLSearchParams("chatId=c5")
+    const { user } = renderWithProviders(<ChatPage />)
+    const input = await screen.findByLabelText("Message")
+
+    await user.type(input, "Hello{Enter}")
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(postedBodies()[0]).toMatchObject({ message: { content: "Hello" } })
+    expect(input).toHaveValue("")
+  })
+
+  it("doesn't send a blank message", async () => {
+    navigation.params = new URLSearchParams("chatId=c6")
+    const { user } = renderWithProviders(<ChatPage />)
+
+    await user.type(await screen.findByLabelText("Message"), "   {Enter}")
+
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   describe("when a reply fails", () => {
     const sendMessage = async () => {
       navigation.params = new URLSearchParams("chatId=c4")
