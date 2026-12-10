@@ -29,7 +29,8 @@ Auth) and Google Gemini via the Vercel AI SDK.
 
 ## Auth & session
 
-- `middleware.ts` (repo root) → `updateSession` in `src/lib/supabase/middleware.ts`:
+- `proxy.ts` (repo root; Next.js 16's renamed `middleware`, Node.js runtime) →
+  `updateSession` in `src/lib/supabase/middleware.ts`:
   refreshes the Supabase session cookie on every request and **redirects any
   signed-out request to `/login`** unless the path starts with `/login` or
   `/auth`. Static assets are excluded by the matcher.

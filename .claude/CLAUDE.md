@@ -4,6 +4,16 @@ JournalBuddy — an AI journaling companion. Users write rich-text journal
 entries; each entry is embedded with Gemini and stored in Supabase (pgvector),
 so an AI chat can answer with context from past entries (RAG).
 
+## Critical: Next.js version
+
+This uses **Next.js 16.5** with React 19.3, which is newer than most training
+data. Before writing framework code, read the relevant guide in
+`node_modules/next/dist/docs/` and heed deprecation notices (e.g. `middleware`
+is now `proxy`). `AGENTS.md` at the repo root is managed by `next dev` — commit
+its changes, don't hand-edit between its markers.
+
+@../AGENTS.md
+
 ## Commands
 
 ```bash
@@ -31,7 +41,7 @@ Add shadcn/ui components with `npx shadcn@latest add <name>` — they land in
 
 ## Stack
 
-- **Next.js 16 (App Router) + React 19**, TypeScript strict. Path aliases:
+- **Next.js 16.5 (App Router) + React 19.3**, TypeScript strict. Path aliases:
   `@/*` → `src/*`, `@tests/*` → `tests/*`.
 - **Supabase** — Postgres + pgvector + Auth (email/password and Google OAuth),
   via `@supabase/ssr`. Schema, RLS policies, signup trigger and the
@@ -158,8 +168,8 @@ protection.
   `SENTRY_PROJECT` / `SENTRY_AUTH_TOKEN`; the release is the git SHA.
 - Errors caught and swallowed in actions are **not** reported automatically —
   call `Sentry.captureException(error)` in the `catch`.
-- Don't add a Sentry `tunnelRoute` without excluding it in `middleware.ts`'s
-  matcher — the auth middleware would redirect it to `/login`.
+- Don't add a Sentry `tunnelRoute` without excluding it in `proxy.ts`'s
+  matcher — the auth proxy would redirect it to `/login`.
 
 ## Deploy (Vercel)
 
