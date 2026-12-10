@@ -18,6 +18,7 @@ export default defineConfig({
     include: [
       "src/**/__tests__/**/*.test.{ts,tsx}",
       "scripts/**/__tests__/**/*.test.ts",
+      "supabase/**/__tests__/**/*.test.ts",
     ],
     coverage: {
       provider: "v8",
