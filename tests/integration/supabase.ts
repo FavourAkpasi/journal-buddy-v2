@@ -107,6 +107,7 @@ export const createSupabaseMock = ({
       updateUser: vi.fn(() => Promise.resolve({ data: {}, error: null })),
       signInWithPassword: vi.fn(() => Promise.resolve({ error: null })),
       signUp: vi.fn(() => Promise.resolve({ error: null })),
+      resend: vi.fn(() => Promise.resolve({ data: {}, error: null })),
       signOut: vi.fn(() => Promise.resolve({ error: null })),
       signInWithOAuth: vi.fn(() =>
         Promise.resolve({ data: { url: null }, error: null })

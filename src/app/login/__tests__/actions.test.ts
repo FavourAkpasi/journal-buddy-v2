@@ -7,7 +7,7 @@ import { createSupabaseMock, formDataOf } from "@tests/integration"
 
 import { createClient } from "@/lib/supabase/server"
 
-import { signInWithGoogle, signup } from "../actions"
+import { resendConfirmation, signInWithGoogle, signup } from "../actions"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
@@ -110,5 +110,34 @@ describe("signInWithGoogle", () => {
     expect(redirect).toHaveBeenCalledWith(
       "https://accounts.google.com/o/oauth2"
     )
+  })
+})
+
+describe("resendConfirmation", () => {
+  it("resends the signup email with this app's callback", async () => {
+    useHeaders({ origin: SITE })
+    const supabase = useSupabase()
+
+    expect(await resendConfirmation("ada@example.com")).toEqual({
+      success: true,
+    })
+    expect(supabase.client.auth.resend).toHaveBeenCalledWith({
+      type: "signup",
+      email: "ada@example.com",
+      options: { emailRedirectTo: `${SITE}/auth/callback` },
+    })
+  })
+
+  it("returns Supabase's error, e.g. the resend rate limit", async () => {
+    useHeaders({ origin: SITE })
+    const supabase = useSupabase()
+    supabase.client.auth.resend.mockResolvedValueOnce({
+      data: {},
+      error: { message: "Email rate limit exceeded" },
+    } as never)
+
+    expect(await resendConfirmation("ada@example.com")).toEqual({
+      error: "Email rate limit exceeded",
+    })
   })
 })
