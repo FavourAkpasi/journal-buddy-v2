@@ -18,7 +18,12 @@ import { vi } from "vitest"
  * ```
  */
 
-export type QueryResult = { data?: unknown; error?: unknown }
+export type QueryResult = {
+  data?: unknown
+  error?: unknown
+  /** For `select(…, { count: "exact" })`. */
+  count?: number | null
+}
 
 type TableResult = QueryResult | ((query: MockQuery) => QueryResult)
 
