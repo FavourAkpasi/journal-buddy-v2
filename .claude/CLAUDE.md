@@ -84,12 +84,21 @@ data flows through the app.
 - **No nested ternaries** — use early returns or a named helper.
 - **Avoid `useEffect`** unless syncing with something external; derive values
   during render instead.
-- **Forms** use react-hook-form + zod (see `src/app/login/page.tsx`).
-- **Buttons that send a request** must show a spinner and be disabled while it's
-  in flight: `LoadingButton` (`loading` prop) or, inside `<form action={…}>`,
-  `SubmitButton` from `@/components/loading-button`. Never drive a form action's
-  button from a `useState` flag — state set inside a form action isn't rendered
-  until it finishes; `SubmitButton` uses `useFormStatus`. Deletes use
+- **Every form uses react-hook-form + zod.** Render a real
+  `<form onSubmit={handleSubmit(onSubmit)} noValidate>` so Enter submits, with
+  the zod schema in `zodResolver`. Never use `<form action={…}>` or `useState`
+  for field values. Build the server action's `FormData` from the validated
+  values. Examples: `profile/profile-form.tsx` and `new-entry-form.tsx`.
+  - **Submit button:** `<LoadingButton type="submit" loading={isSubmitting}>`.
+  - **Editing existing data** (profile, edit entry, settings): disable the
+    button while `!isDirty`, and `reset(values)` after a successful save so it
+    disables again.
+  - **Creating new data:** use `mode: "onChange"` and disable while `!isValid`.
+  - **Non-input fields** (Tiptap, Switch, lists) go through `Controller` or
+    `setValue(…, { shouldDirty: true })`. The entry editor is
+    `EntryEditorField`, and the entry schema lives in `src/lib/entry-form.ts`.
+- **Other buttons that send a request** must show a spinner and be disabled
+  while it's in flight: `LoadingButton` with `loading`. Deletes use
   `ConfirmDeleteButton`.
 - **Client `try/catch` around server actions**: call `unstable_rethrow(error)`
   (from `next/navigation`) first in the `catch` — an action that `redirect()`s

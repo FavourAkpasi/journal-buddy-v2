@@ -8,6 +8,7 @@ import { Send, Bot, ChevronDown } from 'lucide-react'
 import { LoadingButton } from '@/components/loading-button'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
+import { useForm, useWatch } from 'react-hook-form'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { reportError } from '@/lib/report-error'
@@ -32,8 +33,11 @@ export default function ChatPage() {
     const [entryTitle, setEntryTitle] = useState<string | null>(null)
     const [messages, setMessages] = useState<ChatMessage[]>([])
     const [isInitialized, setIsInitialized] = useState(false)
-    const [input, setInput] = useState('')
     const [isLoading, setIsLoading] = useState(false)
+    const { control, handleSubmit, register, reset } = useForm<{ message: string }>({
+        defaultValues: { message: '' },
+    })
+    const input = useWatch({ control, name: 'message' })
     const [expandedMessages, setExpandedMessages] = useState<Set<string>>(new Set())
     const [truncatedMessages, setTruncatedMessages] = useState<Set<string>>(new Set())
 
@@ -153,13 +157,11 @@ export default function ChatPage() {
     }, [messages, isLoading])
 
     // Submit message handler
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault()
-        if (!input.trim() || isLoading) return
+    const onSubmit = async ({ message }: { message: string }) => {
+        if (!message.trim() || isLoading) return
 
-        const messageContent = input
-        setInput('')
-        await sendMessage(messageContent)
+        reset()
+        await sendMessage(message)
     }
 
     if (!chatId || !isInitialized) return null
@@ -284,10 +286,11 @@ export default function ChatPage() {
                 </CardContent>
 
                 <CardFooter className="p-4 pt-0">
-                    <form onSubmit={handleSubmit} className="flex w-full gap-2">
+                    <form onSubmit={handleSubmit(onSubmit)} className="flex w-full gap-2">
                         <Input
-                            value={input}
-                            onChange={(e) => setInput(e.target.value)}
+                            aria-label="Message"
+                            autoComplete="off"
+                            {...register('message')}
                             placeholder="Type your message..."
                             className="flex-1"
                             disabled={isLoading}

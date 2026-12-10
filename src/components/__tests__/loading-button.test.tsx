@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
-import { renderWithProviders, screen, waitFor } from "@tests/integration"
+import { renderWithProviders, screen } from "@tests/integration"
 
-import { LoadingButton, SubmitButton } from "@/components/loading-button"
+import { LoadingButton } from "@/components/loading-button"
 
 describe("LoadingButton", () => {
   it("is enabled and shows its icon when idle", () => {
@@ -28,32 +28,5 @@ describe("LoadingButton", () => {
     expect(button).toHaveAttribute("aria-busy", "true")
     expect(button.querySelector(".animate-spin")).not.toBeNull()
     expect(screen.queryByTestId("icon")).not.toBeInTheDocument()
-  })
-})
-
-describe("SubmitButton", () => {
-  it("is disabled with a spinner while its form action runs, then resets", async () => {
-    let finish = () => {}
-    const action = vi.fn(
-      () => new Promise<void>((resolve) => (finish = resolve))
-    )
-    const { user } = renderWithProviders(
-      <form action={action}>
-        <SubmitButton>Save Entry</SubmitButton>
-      </form>
-    )
-    const button = screen.getByRole("button", { name: "Save Entry" })
-
-    await user.click(button)
-
-    await waitFor(() => expect(button).toBeDisabled())
-    expect(button).toHaveAttribute("aria-busy", "true")
-
-    // A second click while pending doesn't submit again.
-    await user.click(button)
-    expect(action).toHaveBeenCalledTimes(1)
-
-    finish()
-    await waitFor(() => expect(button).toBeEnabled())
   })
 })
