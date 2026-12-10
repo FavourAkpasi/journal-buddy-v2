@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createSupabaseMock, formDataOf } from "@tests/integration"
 
 import { embedEntry } from "@/lib/ai/embeddings"
+import { reportError } from "@/lib/report-error"
 import { createClient } from "@/lib/supabase/server"
 
 import { deleteEntry } from "../actions"
@@ -12,6 +13,7 @@ import { updateEntry } from "../edit-actions"
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/ai/embeddings", () => ({ embedEntry: vi.fn() }))
+vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }))
 
 const useSupabase = (options?: Parameters<typeof createSupabaseMock>[0]) => {
   const supabase = createSupabaseMock(options)
@@ -45,7 +47,7 @@ describe("deleteEntry", () => {
 
 describe("updateEntry", () => {
   beforeEach(() => {
-    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(reportError).mockClear()
     vi.mocked(embedEntry).mockResolvedValue([0.1, 0.2])
   })
 
@@ -105,5 +107,8 @@ describe("updateEntry", () => {
 
     expect(result).toEqual({ error: "Failed to update entry" })
     expect(supabase.queriesFor("entries")).toHaveLength(0)
+    expect(reportError).toHaveBeenCalledWith(new Error("model gone"), {
+      action: "entries.update",
+    })
   })
 })

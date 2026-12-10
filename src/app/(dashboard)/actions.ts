@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { embedEntry } from '@/lib/ai/embeddings'
 import { htmlToPlainText } from '@/lib/html-to-text'
+import { reportError } from '@/lib/report-error'
 import { revalidatePath } from 'next/cache'
 
 export async function createEntry(formData: FormData) {
@@ -38,7 +39,7 @@ export async function createEntry(formData: FormData) {
             .single()
 
         if (error) {
-            console.error('Supabase error:', error)
+            reportError(error, { action: 'entries.create' })
             return { error: error.message }
         }
 
@@ -46,7 +47,7 @@ export async function createEntry(formData: FormData) {
         revalidatePath('/entries')
         return { success: 'Entry created successfully', entryId: insertedEntry.id }
     } catch (error) {
-        console.error('Embedding error:', error)
+        reportError(error, { action: 'entries.create' })
         return { error: 'Failed to process entry. Please try again.' }
     }
 }

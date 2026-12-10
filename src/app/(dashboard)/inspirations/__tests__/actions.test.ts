@@ -4,12 +4,14 @@ import { generateObject } from "ai"
 
 import { createSupabaseMock } from "@tests/integration"
 
+import { reportError } from "@/lib/report-error"
 import { createClient } from "@/lib/supabase/server"
 
 import { generateInspirations } from "../actions"
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 vi.mock("ai", () => ({ generateObject: vi.fn() }))
+vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }))
 vi.mock("@ai-sdk/google", () => ({ google: (id: string) => ({ modelId: id }) }))
 
 const prompts = [
@@ -26,8 +28,7 @@ const useSupabase = (options?: Parameters<typeof createSupabaseMock>[0]) => {
 
 describe("generateInspirations", () => {
   beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {})
-    vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.mocked(reportError).mockClear()
     vi.mocked(generateObject).mockResolvedValue({
       object: { prompts },
     } as never)
@@ -67,6 +68,9 @@ describe("generateInspirations", () => {
 
     expect(await generateInspirations()).toEqual({
       error: "Failed to generate inspirations",
+    })
+    expect(reportError).toHaveBeenCalledWith(new Error("boom"), {
+      action: "inspirations.generate",
     })
   })
 })

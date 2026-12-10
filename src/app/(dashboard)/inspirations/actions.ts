@@ -1,16 +1,12 @@
 'use server'
 
+import { reportError } from '@/lib/report-error'
 import { createClient } from '@/lib/supabase/server'
 import { google } from '@ai-sdk/google'
 import { generateObject } from 'ai'
 import { z } from 'zod'
 
 export async function generateInspirations() {
-    // Debug logs (you can remove these once it works)
-    console.log("------------------------------------------------");
-    console.log("Checking Key Availability:", !!process.env.GOOGLE_GENERATIVE_AI_API_KEY);
-    console.log("------------------------------------------------");
-
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
 
@@ -18,19 +14,16 @@ export async function generateInspirations() {
         return { error: 'Not authenticated' }
     }
 
-    // Fetch user profile and recent entries for context
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single()
-
-    const { data: recentEntries } = await supabase
-        .from('entries')
-        .select('title, content')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(3)
+    // Fetch user profile and recent entries for context, in parallel
+    const [{ data: profile }, { data: recentEntries }] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', user.id).single(),
+        supabase
+            .from('entries')
+            .select('title, content')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(3),
+    ])
 
     // Build context string safely handling missing data
     const context = `
@@ -52,10 +45,8 @@ export async function generateInspirations() {
 
     try {
         const { object } = await generateObject({
-            // FIX: Changed from 'gemini-1.5-pro' to 'gemini-1.5-flash'
             model: google('gemini-2.5-flash'),
 
-            // OPTIONAL: Added system prompt for better persona
             system: "You are an empathetic, insightful journaling coach. Your goal is to help the user reflect deeply.",
 
             schema: promptSchema,
@@ -67,7 +58,7 @@ export async function generateInspirations() {
 
         return { prompts: (object as z.infer<typeof promptSchema>).prompts }
     } catch (error) {
-        console.error('Inspiration generation error:', error)
+        reportError(error, { action: 'inspirations.generate' })
         return { error: 'Failed to generate inspirations' }
     }
 }

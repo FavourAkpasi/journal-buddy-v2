@@ -5,6 +5,7 @@ import { generateText } from "ai"
 import { createSupabaseMock } from "@tests/integration"
 
 import { embedQuery } from "@/lib/ai/embeddings"
+import { reportError } from "@/lib/report-error"
 import { createClient } from "@/lib/supabase/server"
 
 import { POST } from "../route"
@@ -12,6 +13,7 @@ import { POST } from "../route"
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }))
 vi.mock("ai", () => ({ generateText: vi.fn() }))
 vi.mock("@/lib/ai/embeddings", () => ({ embedQuery: vi.fn() }))
+vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }))
 vi.mock("@ai-sdk/google", () => ({ google: (id: string) => ({ modelId: id }) }))
 
 type ChatBody = {
@@ -43,7 +45,7 @@ const systemPrompt = () =>
 
 describe("POST /api/chat", () => {
   beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {})
+    vi.mocked(reportError).mockClear()
     vi.mocked(embedQuery).mockResolvedValue([0.1, 0.2])
     vi.mocked(generateText).mockResolvedValue({ text: "Sounds hard." } as never)
   })
@@ -121,6 +123,37 @@ describe("POST /api/chat", () => {
 
     expect(res.status).toBe(200)
     expect(systemPrompt()).toContain("No relevant past entries found.")
+    expect(reportError).toHaveBeenCalledWith(new Error("embed down"), {
+      action: "chat.rag",
+    })
+  })
+
+  it("reports a failed message save but still answers", async () => {
+    useSupabase({
+      tables: { messages: { error: { code: "42501", message: "denied" } } },
+    })
+
+    const res = await POST(chatRequest())
+
+    expect(res.status).toBe(200)
+    expect(reportError).toHaveBeenCalledWith(
+      { code: "42501", message: "denied" },
+      { action: "chat.save_user_message" }
+    )
+    expect(reportError).toHaveBeenCalledWith(
+      { code: "42501", message: "denied" },
+      { action: "chat.save_assistant_message" }
+    )
+  })
+
+  it("doesn't report the duplicate-chat insert after the first message", async () => {
+    useSupabase({
+      tables: { chats: { error: { code: "23505", message: "duplicate" } } },
+    })
+
+    await POST(chatRequest())
+
+    expect(reportError).not.toHaveBeenCalled()
   })
 
   it("returns 500 when generation fails", async () => {
@@ -130,6 +163,12 @@ describe("POST /api/chat", () => {
     const res = await POST(chatRequest())
 
     expect(res.status).toBe(500)
-    expect(await res.json()).toEqual({ error: "model down" })
+    // Internal error details stay out of the response; they go to Sentry.
+    expect(await res.json()).toEqual({
+      error: "JournalBuddy couldn't reply right now. Please try again.",
+    })
+    expect(reportError).toHaveBeenCalledWith(new Error("model down"), {
+      action: "chat.generate",
+    })
   })
 })
