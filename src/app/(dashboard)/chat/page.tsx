@@ -1,11 +1,11 @@
 'use client'
 
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Send, Bot, ChevronDown } from 'lucide-react'
+import { LoadingButton } from '@/components/loading-button'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Switch } from '@/components/ui/switch'
@@ -281,10 +281,14 @@ export default function ChatPage() {
                             className="flex-1"
                             disabled={isLoading}
                         />
-                        <Button type="submit" disabled={!input.trim() || isLoading}>
-                            <Send className="h-4 w-4" />
+                        <LoadingButton
+                            type="submit"
+                            loading={isLoading}
+                            disabled={!input.trim()}
+                            icon={<Send className="h-4 w-4" />}
+                        >
                             <span className="sr-only">Send</span>
-                        </Button>
+                        </LoadingButton>
                     </form>
                 </CardFooter>
             </Card>

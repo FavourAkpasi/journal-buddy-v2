@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Sparkles, PenLine, Loader2 } from 'lucide-react'
+import { Sparkles, PenLine } from 'lucide-react'
+import { LoadingButton } from '@/components/loading-button'
 import { generateInspirations } from './actions'
 import { toast } from 'sonner'
 import Link from 'next/link'
@@ -19,13 +20,17 @@ export default function InspirationsPage() {
 
     async function onGenerate() {
         setIsLoading(true)
-        const result = await generateInspirations()
-        setIsLoading(false)
-
-        if (result.error) {
-            toast.error(result.error)
-        } else if (result.prompts) {
-            setPrompts(result.prompts)
+        try {
+            const result = await generateInspirations()
+            if (result.error) {
+                toast.error(result.error)
+            } else if (result.prompts) {
+                setPrompts(result.prompts)
+            }
+        } catch {
+            toast.error('Failed to generate inspirations')
+        } finally {
+            setIsLoading(false)
         }
     }
 
@@ -43,10 +48,14 @@ export default function InspirationsPage() {
                     </p>
                 </div>
 
-                <Button size="lg" onClick={onGenerate} disabled={isLoading} className="gap-2">
-                    {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                <LoadingButton
+                    size="lg"
+                    onClick={onGenerate}
+                    loading={isLoading}
+                    icon={<Sparkles className="h-4 w-4" />}
+                >
                     Generate Prompts
-                </Button>
+                </LoadingButton>
             </div>
 
             {prompts.length > 0 && (

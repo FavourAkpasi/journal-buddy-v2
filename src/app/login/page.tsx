@@ -2,10 +2,11 @@
 
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { unstable_rethrow } from 'next/navigation'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { login, signup, signInWithGoogle } from './actions'
-import { Button } from '@/components/ui/button'
+import { LoadingButton } from '@/components/loading-button'
 import {
     Card,
     CardContent,
@@ -17,7 +18,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 const authSchema = z.object({
@@ -29,7 +29,27 @@ const authSchema = z.object({
 type AuthFormValues = z.infer<typeof authSchema>
 
 export default function LoginPage() {
-    const [isLoading, setIsLoading] = useState<boolean>(false)
+    // Which request is in flight. Every auth button is disabled while any one is,
+    // and only the clicked one shows a spinner.
+    const [pending, setPending] = useState<'login' | 'signup' | 'google' | null>(null)
+
+    const run = async (action: 'login' | 'signup' | 'google', request: () => Promise<void>) => {
+        setPending(action)
+        let redirecting = false
+        try {
+            await request()
+        } catch (error) {
+            // A successful login/OAuth start redirects: Next rejects the action
+            // with a redirect error that it must handle itself. Re-throw it and
+            // keep the spinner while the page navigates away.
+            redirecting = true
+            unstable_rethrow(error)
+            redirecting = false
+            toast.error('Something went wrong. Please try again.')
+        } finally {
+            if (!redirecting) setPending(null)
+        }
+    }
 
     const form = useForm<AuthFormValues>({
         resolver: zodResolver(authSchema),
@@ -40,45 +60,43 @@ export default function LoginPage() {
         },
     })
 
-    async function onLogin(data: AuthFormValues) {
-        setIsLoading(true)
-        const formData = new FormData()
-        formData.append('email', data.email)
-        formData.append('password', data.password)
+    const onLogin = (data: AuthFormValues) =>
+        run('login', async () => {
+            const formData = new FormData()
+            formData.append('email', data.email)
+            formData.append('password', data.password)
 
-        const result = await login(formData)
-        setIsLoading(false)
+            const result = await login(formData)
+            if (result?.error) {
+                toast.error(result.error)
+            }
+        })
 
-        if (result?.error) {
-            toast.error(result.error)
-        }
-    }
+    const onSignup = (data: AuthFormValues) =>
+        run('signup', async () => {
+            const formData = new FormData()
+            formData.append('email', data.email)
+            formData.append('password', data.password)
+            if (data.fullName) {
+                formData.append('fullName', data.fullName)
+            }
 
-    async function onSignup(data: AuthFormValues) {
-        setIsLoading(true)
-        const formData = new FormData()
-        formData.append('email', data.email)
-        formData.append('password', data.password)
-        if (data.fullName) {
-            formData.append('fullName', data.fullName)
-        }
+            const result = await signup(formData)
+            if (result?.error) {
+                toast.error(result.error)
+            } else if (result?.success) {
+                toast.success(result.success)
+            }
+        })
 
-        const result = await signup(formData)
-        setIsLoading(false)
-
-        if (result?.error) {
-            toast.error(result.error)
-        } else if (result?.success) {
-            toast.success(result.success)
-        }
-    }
-
-    async function onGoogleLogin() {
-        setIsLoading(true)
-        await signInWithGoogle()
-        // Redirect happens in action, but if it fails/returns:
-        setIsLoading(false)
-    }
+    // On success the action redirects to Google, so this only returns on error.
+    const onGoogleLogin = () =>
+        run('google', async () => {
+            const result = await signInWithGoogle()
+            if (result?.error) {
+                toast.error(result.error)
+            }
+        })
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
@@ -122,14 +140,14 @@ export default function LoginPage() {
                             </div>
                         </CardContent>
                         <CardFooter className="flex flex-col space-y-2">
-                            <Button
+                            <LoadingButton
                                 className="w-full"
                                 onClick={form.handleSubmit(onLogin)}
-                                disabled={isLoading}
+                                loading={pending === 'login'}
+                                disabled={pending !== null}
                             >
-                                {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                 Login
-                            </Button>
+                            </LoadingButton>
                             <div className="relative">
                                 <div className="absolute inset-0 flex items-center">
                                     <span className="w-full border-t" />
@@ -140,14 +158,18 @@ export default function LoginPage() {
                                     </span>
                                 </div>
                             </div>
-                            <Button variant="outline" className="w-full" onClick={onGoogleLogin} disabled={isLoading}>
-                                {isLoading ? (
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                    <svg className="mr-2 h-4 w-4" aria-hidden="true" focusable="false" data-prefix="fab" data-icon="google" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 488 512"><path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"></path></svg>
-                                )}
+                            <LoadingButton
+                                variant="outline"
+                                className="w-full"
+                                onClick={onGoogleLogin}
+                                loading={pending === 'google'}
+                                disabled={pending !== null}
+                                icon={
+                                    <svg className="h-4 w-4" aria-hidden="true" focusable="false" data-prefix="fab" data-icon="google" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 488 512"><path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"></path></svg>
+                                }
+                            >
                                 Google
-                            </Button>
+                            </LoadingButton>
                         </CardFooter>
                     </Card>
                 </TabsContent>
@@ -194,14 +216,14 @@ export default function LoginPage() {
                             </div>
                         </CardContent>
                         <CardFooter className="flex flex-col space-y-2">
-                            <Button
+                            <LoadingButton
                                 className="w-full"
                                 onClick={form.handleSubmit(onSignup)}
-                                disabled={isLoading}
+                                loading={pending === 'signup'}
+                                disabled={pending !== null}
                             >
-                                {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                 Sign Up
-                            </Button>
+                            </LoadingButton>
                         </CardFooter>
                     </Card>
                 </TabsContent>
