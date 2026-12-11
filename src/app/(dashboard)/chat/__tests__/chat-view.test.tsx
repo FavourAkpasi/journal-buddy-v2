@@ -1,39 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { StrictMode, type ComponentProps } from "react"
 import { toast } from "sonner"
 
 import { renderWithProviders, screen, waitFor } from "@tests/integration"
 
 import { reportError } from "@/lib/report-error"
 
-import { getChatMessages, getEntryById } from "../actions"
 import { ChatView } from "../chat-view"
 
-// Next.js returns the same router object on every render; mirror that so the
-// page's effect (which depends on it) doesn't re-run each render.
-const navigation = vi.hoisted(() => {
-  const replace = vi.fn()
-  return {
-    params: new URLSearchParams(),
-    replace,
-    router: { replace, push: vi.fn() },
-  }
-})
-
-vi.mock("next/navigation", () => ({
-  useSearchParams: () => navigation.params,
-  useRouter: () => navigation.router,
-}))
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }))
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }))
-vi.mock("../actions", () => ({
-  getChatMessages: vi.fn(),
-  getEntryById: vi.fn(),
-}))
+
+const CHAT_ID = "c0ffee00-0000-4000-8000-000000000001"
 
 const fetchMock = vi.fn()
 
 const postedBodies = () =>
   fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string))
+
+const renderChat = (props: Partial<ComponentProps<typeof ChatView>> = {}) =>
+  renderWithProviders(
+    <ChatView
+      chatId={CHAT_ID}
+      aiName="Sage"
+      entry={null}
+      initialMessages={[]}
+      {...props}
+    />
+  )
 
 describe("ChatView", () => {
   beforeEach(() => {
@@ -44,58 +38,46 @@ describe("ChatView", () => {
         assistantMessage: { id: "a1", role: "assistant", content: "Hi there" },
       }),
     })
-    vi.mocked(getChatMessages).mockResolvedValue([])
-    vi.mocked(getEntryById).mockResolvedValue(null)
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it("adds a new chat id to the URL on first visit, without loading", () => {
-    navigation.params = new URLSearchParams("entryId=e1")
+  it("shows a saved chat's messages without calling the AI", () => {
+    renderChat({
+      initialMessages: [
+        { id: "m1", role: "user", content: "Rough day" },
+        { id: "m2", role: "assistant", content: "Want to talk about it?" },
+      ],
+    })
 
-    renderWithProviders(<ChatView aiName="Sage" />)
-
-    expect(navigation.replace).toHaveBeenCalledTimes(1)
-    const url = new URL(navigation.replace.mock.calls[0][0], "http://x")
-    expect(url.pathname).toBe("/chat")
-    expect(url.searchParams.get("entryId")).toBe("e1")
-    expect(url.searchParams.get("chatId")).toMatch(/^[0-9a-f-]{36}$/)
-    expect(getChatMessages).not.toHaveBeenCalled()
-  })
-
-  it("loads and shows an existing chat's messages", async () => {
-    navigation.params = new URLSearchParams("chatId=c1")
-    vi.mocked(getChatMessages).mockResolvedValue([
-      { id: "m1", role: "user", content: "Rough day" },
-      { id: "m2", role: "assistant", content: "Want to talk about it?" },
-    ])
-
-    renderWithProviders(<ChatView aiName="Sage" />)
-
-    expect(await screen.findByText("Rough day")).toBeVisible()
+    expect(screen.getByText("Rough day")).toBeVisible()
     expect(screen.getByText("Want to talk about it?")).toBeVisible()
-    expect(getChatMessages).toHaveBeenCalledWith("c1")
-    expect(navigation.replace).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it("opens a new chat about an entry by greeting the AI with the chat id", async () => {
-    navigation.params = new URLSearchParams("chatId=c2&entryId=e1")
-    vi.mocked(getEntryById).mockResolvedValue({
-      id: "e1",
-      title: "Big news",
-      content: "Got the job",
+  it("renders messages as text, never as HTML", () => {
+    renderChat({
+      initialMessages: [
+        { id: "m1", role: "assistant", content: '<img src=x onerror="x()">' },
+      ],
     })
 
-    renderWithProviders(<ChatView aiName="Sage" />)
+    expect(screen.getByText('<img src=x onerror="x()">')).toBeVisible()
+    expect(document.querySelector("img")).toBeNull()
+  })
 
-    expect(await screen.findByText("Got the job")).toBeVisible()
+  it("opens a new chat about an entry by showing it and asking the AI about it", async () => {
+    renderChat({
+      entry: { id: "e1", title: "Big news", text: "Got the job" },
+    })
+
+    expect(screen.getByText("Got the job")).toBeVisible()
     expect(screen.getByText("Big news")).toBeVisible()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     expect(postedBodies()[0]).toMatchObject({
-      chatId: "c2",
+      chatId: CHAT_ID,
       entryId: "e1",
       isPrivate: false,
       message: {
@@ -106,28 +88,70 @@ describe("ChatView", () => {
     expect(await screen.findByText("Hi there")).toBeVisible()
   })
 
-  it("sends typed messages with the chat id from the URL", async () => {
-    navigation.params = new URLSearchParams("chatId=c3")
+  it("asks about the entry only once under Strict Mode", async () => {
+    renderWithProviders(
+      <StrictMode>
+        <ChatView
+          chatId={CHAT_ID}
+          aiName="Sage"
+          entry={{ id: "e1", title: "Big news", text: "Got the job" }}
+          initialMessages={[]}
+        />
+      </StrictMode>
+    )
 
-    const { user } = renderWithProviders(<ChatView aiName="Sage" />)
+    expect(await screen.findByText("Hi there")).toBeVisible()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("doesn't ask about the entry again when the chat already has messages", () => {
+    renderChat({
+      entry: { id: "e1", title: "Big news", text: "Got the job" },
+      initialMessages: [
+        { id: "m1", role: "assistant", content: "Welcome back" },
+      ],
+    })
+
+    expect(screen.getByText("Welcome back")).toBeVisible()
+    expect(screen.queryByText("Got the job")).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("sends typed messages with the chat id", async () => {
+    const { user } = renderChat()
 
     await user.type(
-      await screen.findByPlaceholderText("Type your message..."),
+      screen.getByPlaceholderText("Type your message..."),
       "Feeling better"
     )
     await user.click(screen.getByRole("button", { name: "Send" }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     expect(postedBodies()[0]).toMatchObject({
-      chatId: "c3",
+      chatId: CHAT_ID,
+      entryId: null,
       message: { content: "Feeling better" },
     })
+    expect(screen.getByText("Feeling better")).toBeVisible()
+    expect(await screen.findByText("Hi there")).toBeVisible()
+  })
+
+  it("sends private messages with isPrivate", async () => {
+    const { user } = renderChat()
+
+    await user.click(screen.getByRole("switch", { name: "Private Mode" }))
+    expect(
+      screen.getByText("(Private Mode: Chat will not be saved)")
+    ).toBeVisible()
+    await user.type(screen.getByLabelText("Message"), "Secret{Enter}")
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(postedBodies()[0]).toMatchObject({ isPrivate: true })
   })
 
   it("sends on Enter and clears the input", async () => {
-    navigation.params = new URLSearchParams("chatId=c5")
-    const { user } = renderWithProviders(<ChatView aiName="Sage" />)
-    const input = await screen.findByLabelText("Message")
+    const { user } = renderChat()
+    const input = screen.getByLabelText("Message")
 
     await user.type(input, "Hello{Enter}")
 
@@ -137,20 +161,18 @@ describe("ChatView", () => {
   })
 
   it("doesn't send a blank message", async () => {
-    navigation.params = new URLSearchParams("chatId=c6")
-    const { user } = renderWithProviders(<ChatView aiName="Sage" />)
+    const { user } = renderChat()
 
-    await user.type(await screen.findByLabelText("Message"), "   {Enter}")
+    await user.type(screen.getByLabelText("Message"), "   {Enter}")
 
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   describe("when a reply fails", () => {
     const sendMessage = async () => {
-      navigation.params = new URLSearchParams("chatId=c4")
-      const { user } = renderWithProviders(<ChatView aiName="Sage" />)
+      const { user } = renderChat()
       await user.type(
-        await screen.findByPlaceholderText("Type your message..."),
+        screen.getByPlaceholderText("Type your message..."),
         "Hello?"
       )
       await user.click(screen.getByRole("button", { name: "Send" }))
@@ -159,18 +181,35 @@ describe("ChatView", () => {
     it("shows the route's error instead of failing silently", async () => {
       fetchMock.mockResolvedValue({
         ok: false,
-        json: async () => ({ error: "JournalBuddy couldn't reply right now." }),
+        json: async () => ({ error: "Sage couldn't reply right now." }),
       })
 
       await sendMessage()
 
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith(
-          "JournalBuddy couldn't reply right now."
+          "Sage couldn't reply right now."
         )
       )
       expect(screen.getByRole("button", { name: "Send" })).not.toHaveAttribute(
         "aria-busy"
+      )
+    })
+
+    it("falls back to a generic error when the route sends none", async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        json: async () => {
+          throw new SyntaxError("Unexpected end of JSON input")
+        },
+      })
+
+      await sendMessage()
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "Sage couldn't reply right now. Please try again."
+        )
       )
     })
 
@@ -191,25 +230,21 @@ describe("ChatView", () => {
     })
   })
 
-  it("uses the user's name for the AI in the header, greeting and avatar", async () => {
-    navigation.params = new URLSearchParams("chatId=c7")
-    vi.mocked(getChatMessages).mockResolvedValue([
-      { id: "m1", role: "assistant", content: "Hi!" },
-    ])
-
-    renderWithProviders(<ChatView aiName="Sage Bot" />)
+  it("uses the user's name for the AI in the header and avatar", () => {
+    renderChat({
+      aiName: "Sage Bot",
+      initialMessages: [{ id: "m1", role: "assistant", content: "Hi!" }],
+    })
 
     expect(
-      await screen.findByRole("heading", { name: "Chat with Sage Bot" })
+      screen.getByRole("heading", { name: "Chat with Sage Bot" })
     ).toBeInTheDocument()
     expect(screen.getByText("SB")).toBeInTheDocument()
   })
 
-  it("greets with the AI's name in an empty chat", async () => {
-    navigation.params = new URLSearchParams("chatId=c8")
+  it("greets with the AI's name in an empty chat", () => {
+    renderChat()
 
-    renderWithProviders(<ChatView aiName="Sage" />)
-
-    expect(await screen.findByText(/Hello! I'm Sage\./)).toBeInTheDocument()
+    expect(screen.getByText(/Hello! I'm Sage\./)).toBeInTheDocument()
   })
 })
