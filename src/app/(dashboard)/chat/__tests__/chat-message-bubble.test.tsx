@@ -63,4 +63,29 @@ describe("ChatMessageBubble", () => {
     expect(screen.getByText("A long reply")).not.toHaveClass("line-clamp-4")
     expect(screen.queryByRole("button")).not.toBeInTheDocument()
   })
+
+  it("renders the AI's Markdown", () => {
+    renderWithProviders(
+      <ChatMessageBubble
+        message={{
+          id: "m1",
+          role: "assistant",
+          content: "That sounds **hard**.\n\n- Rest\n- Write",
+        }}
+      />
+    )
+
+    expect(screen.getByText("hard").tagName).toBe("STRONG")
+    expect(screen.getByRole("list")).toBeInTheDocument()
+  })
+
+  it("shows the user's own Markdown characters as typed", () => {
+    renderWithProviders(
+      <ChatMessageBubble
+        message={{ id: "m1", role: "user", content: "I felt **so** tired" }}
+      />
+    )
+
+    expect(screen.getByText("I felt **so** tired")).toBeVisible()
+  })
 })

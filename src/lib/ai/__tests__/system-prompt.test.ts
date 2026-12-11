@@ -36,4 +36,15 @@ describe("buildSystemPrompt", () => {
       "Don't suggest new topics unless the user asks"
     )
   })
+
+  it("asks for light Markdown, which the chat renders", () => {
+    const prompt = buildSystemPrompt({
+      aiName: "Sage",
+      proactiveMode: true,
+      context: "",
+    })
+
+    expect(prompt).toContain("Format with light Markdown")
+    expect(prompt).toContain("Don't use headings, tables or images.")
+  })
 })
