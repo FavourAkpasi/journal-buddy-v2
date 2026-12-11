@@ -1,14 +1,17 @@
 'use server'
 
 import { reportError } from '@/lib/report-error'
+import { getAuthUser } from '@/lib/supabase/auth'
 import { createClient } from '@/lib/supabase/server'
 import { google } from '@ai-sdk/google'
 import { generateObject } from 'ai'
 import { z } from 'zod'
 
 export async function generateInspirations() {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const [supabase, user] = await Promise.all([
+      createClient(),
+      getAuthUser(),
+    ])
 
     if (!user) {
         return { error: 'Not authenticated' }

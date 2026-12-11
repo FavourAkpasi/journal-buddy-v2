@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 
+import { getAuthUser } from "@/lib/supabase/auth"
 import { createClient } from "@/lib/supabase/server"
 
 import { EntryView } from "./entry-view"
@@ -9,10 +10,11 @@ export const dynamic = "force-dynamic"
 type EntryPageProps = { params: Promise<{ id: string }> }
 
 const EntryPage = async ({ params }: EntryPageProps) => {
-  const [{ id }, supabase] = await Promise.all([params, createClient()])
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const [{ id }, supabase, user] = await Promise.all([
+    params,
+    createClient(),
+    getAuthUser(),
+  ])
 
   if (!user) {
     notFound()

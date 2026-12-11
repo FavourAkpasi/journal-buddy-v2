@@ -2,15 +2,16 @@ import { redirect } from "next/navigation"
 
 import { resolveAiPreferences } from "@/lib/ai-preferences"
 import { readPreferences } from "@/lib/supabase/preferences"
+import { getAuthUser } from "@/lib/supabase/auth"
 import { createClient } from "@/lib/supabase/server"
 
 import { SettingsView } from "./settings-view"
 
 const SettingsPage = async () => {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const [supabase, user] = await Promise.all([
+    createClient(),
+    getAuthUser(),
+  ])
 
   if (!user) {
     redirect("/login")

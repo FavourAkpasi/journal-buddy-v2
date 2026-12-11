@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import { resolveAiPreferences } from "@/lib/ai-preferences"
 import { readPreferences } from "@/lib/supabase/preferences"
+import { getAuthUser } from "@/lib/supabase/auth"
 import { createClient } from "@/lib/supabase/server"
 
 import { ChatView } from "./chat-view"
@@ -21,10 +22,11 @@ const uuidParam = (value: SearchParam) => {
 }
 
 const ChatPage = async ({ searchParams }: ChatPageProps) => {
-  const [params, supabase] = await Promise.all([searchParams, createClient()])
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const [params, supabase, user] = await Promise.all([
+    searchParams,
+    createClient(),
+    getAuthUser(),
+  ])
 
   if (!user) {
     redirect("/login")

@@ -1,10 +1,13 @@
+import { getAuthUser } from '@/lib/supabase/auth'
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { EditEntryForm } from './edit-form'
 
 export default async function EditEntryPage({ params }: { params: Promise<{ id: string }> }) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const [supabase, user] = await Promise.all([
+      createClient(),
+      getAuthUser(),
+    ])
 
     if (!user) {
         redirect('/login')

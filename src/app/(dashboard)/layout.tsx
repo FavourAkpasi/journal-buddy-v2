@@ -1,34 +1,31 @@
-import { AppSidebar } from '@/components/app-sidebar'
-import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
-import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
+import type { ReactNode } from "react"
+import { redirect } from "next/navigation"
 
-export default async function DashboardLayout({
-    children,
-}: {
-    children: React.ReactNode
-}) {
-    const supabase = await createClient()
+import { AppSidebar } from "@/components/app-sidebar"
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { getAuthUser } from "@/lib/supabase/auth"
 
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+type DashboardLayoutProps = { children: ReactNode }
 
-    if (!user) {
-        redirect('/login')
-    }
+const DashboardLayout = async ({ children }: DashboardLayoutProps) => {
+  // Cached per request: the page below reuses this check.
+  const user = await getAuthUser()
 
-    return (
-        <SidebarProvider>
-            <AppSidebar user={user} />
-            <main className="w-full">
-                <div className="flex items-center p-4">
-                    <SidebarTrigger />
-                </div>
-                <div className="p-4 pt-0">
-                    {children}
-                </div>
-            </main>
-        </SidebarProvider>
-    )
+  if (!user) {
+    redirect("/login")
+  }
+
+  return (
+    <SidebarProvider>
+      <AppSidebar user={user} />
+      <main className="w-full">
+        <div className="flex items-center p-4">
+          <SidebarTrigger />
+        </div>
+        <div className="p-4 pt-0">{children}</div>
+      </main>
+    </SidebarProvider>
+  )
 }
+
+export default DashboardLayout
