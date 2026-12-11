@@ -1,17 +1,42 @@
-import { createClient } from '@/lib/supabase/server'
-import { EntriesClient } from './entries-view'
+import { redirect } from "next/navigation"
 
-export const dynamic = 'force-dynamic'
+import { htmlToPlainText } from "@/lib/html-to-text"
+import { createClient } from "@/lib/supabase/server"
+import type { EntryListItem } from "@/types/database"
 
-export default async function EntriesPage() {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+import { EntriesClient } from "./entries-view"
 
-    const { data: entries } = await supabase
-        .from('entries')
-        .select('*')
-        .eq('user_id', user?.id)
-        .order('created_at', { ascending: false })
+export const dynamic = "force-dynamic"
 
-    return <EntriesClient entries={entries || []} />
+/** Enough text to fill the cards' 2–3 clamped lines. */
+const EXCERPT_LENGTH = 300
+
+const EntriesPage = async () => {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    redirect("/login")
+  }
+
+  // Only what the list shows: no embedding, and plain text instead of the
+  // entry HTML, so the list never renders stored markup.
+  const { data } = await supabase
+    .from("entries")
+    .select("id, title, content, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+
+  const entries: EntryListItem[] = (data ?? []).map((entry) => ({
+    id: entry.id,
+    title: entry.title,
+    created_at: entry.created_at,
+    excerpt: htmlToPlainText(entry.content).slice(0, EXCERPT_LENGTH),
+  }))
+
+  return <EntriesClient entries={entries} />
 }
+
+export default EntriesPage

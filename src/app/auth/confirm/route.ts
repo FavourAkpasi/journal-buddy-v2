@@ -29,7 +29,8 @@ export const GET = async (request: Request) => {
   const { searchParams } = new URL(request.url)
   const tokenHash = searchParams.get("token_hash")
   const type = searchParams.get("type")
-  const next = safeNextPath(searchParams.get("next"))
+  // Validated to a same-site path, so it can't redirect off the app.
+  const safeNext = safeNextPath(searchParams.get("next"))
 
   if (tokenHash && isEmailOtpType(type)) {
     const supabase = await createClient()
@@ -38,7 +39,7 @@ export const GET = async (request: Request) => {
       token_hash: tokenHash,
     })
     if (!error) {
-      return NextResponse.redirect(authRedirectUrl(request, next))
+      return NextResponse.redirect(authRedirectUrl(request, safeNext))
     }
   }
 
