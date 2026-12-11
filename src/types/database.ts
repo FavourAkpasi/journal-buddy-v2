@@ -17,6 +17,9 @@ export type Entry = {
 /** The slice of an entry the new-chat dialog lists. */
 export type EntrySummary = Pick<Entry, "id" | "title" | "created_at">
 
+/** An entry on the /entries list: a plain-text excerpt instead of its HTML. */
+export type EntryListItem = EntrySummary & { excerpt: string }
+
 export type ProfilePreferences = {
   age?: number | null
   hobbies?: string[]

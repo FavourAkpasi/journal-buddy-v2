@@ -1,73 +1,66 @@
-'use client'
+import Link from "next/link"
+import { format } from "date-fns"
+import { ArrowLeft, Edit, MessageSquare } from "lucide-react"
 
-import { format } from 'date-fns'
-import Link from 'next/link'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { MessageSquare, Edit, ArrowLeft } from 'lucide-react'
-import { DeleteEntryButton } from '../delete-button'
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader } from "@/components/ui/card"
+import { sanitizeEntryHtml } from "@/lib/sanitize-entry-html"
+import type { Entry } from "@/types/database"
 
-interface Entry {
-    id: string
-    title: string
-    content: string
-    created_at: string
-    updated_at: string
+import { DeleteEntryButton } from "../delete-button"
+
+type EntryViewProps = {
+  entry: Pick<Entry, "id" | "title" | "content" | "created_at">
 }
 
-export function EntryView({ entry }: { entry: Entry }) {
-    return (
-        <div className="space-y-6 max-w-4xl mx-auto">
-            {/* Header with back button */}
-            <div className="flex items-center gap-4">
-                <Link href="/entries">
-                    <Button variant="ghost" size="sm">
-                        <ArrowLeft className="h-4 w-4 mr-2" />
-                        Back to Entries
-                    </Button>
-                </Link>
-            </div>
+// A Server Component, so the sanitizer runs on the server and never ships to
+// the browser.
+export const EntryView = ({ entry }: EntryViewProps) => (
+  <div className="mx-auto max-w-4xl space-y-6">
+    <div className="flex items-center gap-4">
+      <Button asChild variant="ghost" size="sm">
+        <Link href="/entries">
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to Entries
+        </Link>
+      </Button>
+    </div>
 
-            {/* Action Buttons */}
-            <div className="flex items-center justify-end">
-                <div className="flex gap-2">
-                    <Link href={`/chat?entryId=${entry.id}`}>
-                        <Button variant="ghost"
-                            size="sm">
-                            <MessageSquare className=" h-4 w-4" />
-                        </Button>
-                    </Link>
-                    <Link href={`/entries/${entry.id}/edit`}>
-                        <Button variant="ghost"
-                            size="sm">
-                            <Edit className="h-4 w-4" />
+    <div className="flex items-center justify-end gap-2">
+      <Button asChild variant="ghost" size="sm">
+        <Link href={`/chat?entryId=${entry.id}`}>
+          <MessageSquare className="h-4 w-4" />
+          <span className="sr-only">Chat about this entry</span>
+        </Link>
+      </Button>
+      <Button asChild variant="ghost" size="sm">
+        <Link href={`/entries/${entry.id}/edit`}>
+          <Edit className="h-4 w-4" />
+          <span className="sr-only">Edit entry</span>
+        </Link>
+      </Button>
+      <DeleteEntryButton
+        id={entry.id}
+        title={entry.title}
+        redirectTo="/entries"
+      />
+    </div>
 
-                        </Button>
-                    </Link>
-                    <DeleteEntryButton id={entry.id} title={entry.title} redirectTo="/entries" />
-                </div>
-
-            </div>
-
-            {/* Entry Card */}
-            <Card>
-                <CardHeader>
-                    <div className="space-y-2">
-                        <h1 className="text-3xl font-bold">{entry.title}</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Created on {format(new Date(entry.created_at), 'PPP')}
-                        </p>
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    <div
-                        className="prose prose-sm dark:prose-invert max-w-none"
-                        dangerouslySetInnerHTML={{ __html: entry.content }}
-                    />
-                </CardContent>
-            </Card>
-
-
+    <Card>
+      <CardHeader>
+        <div className="space-y-2">
+          <h1 className="text-3xl font-bold">{entry.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            Created on {format(new Date(entry.created_at), "PPP")}
+          </p>
         </div>
-    )
-}
+      </CardHeader>
+      <CardContent>
+        <div
+          className="prose prose-sm dark:prose-invert max-w-none"
+          dangerouslySetInnerHTML={{ __html: sanitizeEntryHtml(entry.content) }}
+        />
+      </CardContent>
+    </Card>
+  </div>
+)

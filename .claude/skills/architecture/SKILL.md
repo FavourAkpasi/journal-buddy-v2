@@ -10,21 +10,21 @@ Auth) and Google Gemini via the Vercel AI SDK.
 
 ## Routes
 
-| Route                                 | Files                                                                       | Notes                                                                                                           |
-| ------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `/login`                              | `src/app/login/{page,actions}.ts(x)`                                        | Email/password (`login`, `signup`) + `signInWithGoogle` (OAuth)                                                 |
-| `/auth/callback`                      | `src/app/auth/callback/route.ts`                                            | PKCE: exchanges the OAuth/email `code` for a session → safe `next`                                              |
-| `/auth/confirm`                       | `src/app/auth/confirm/route.ts`                                             | Email `token_hash` → `verifyOtp` → safe `next` (works on any device)                                            |
-| `/auth/auth-code-error`               | `src/app/auth/auth-code-error/page.tsx`                                     | Where both auth routes send a failed or expired link                                                            |
-| `/`                                   | `(dashboard)/page.tsx`, `new-entry-form.tsx`, `actions.ts`                  | New entry — Tiptap editor → `createEntry`                                                                       |
-| `/entries`                            | `(dashboard)/entries/*`                                                     | Grid/list of entries, delete (`deleteEntry`)                                                                    |
-| `/entries/[id]`, `/entries/[id]/edit` | `(dashboard)/entries/[id]/*`, `entries/edit-actions.ts`                     | View (renders stored HTML) / edit (`updateEntry`)                                                               |
-| `/chat`                               | `(dashboard)/chat/{page,chat-view,actions}.tsx`                             | Server page loads the AI name → `ChatView`; `?chatId=` resumes, `?entryId=` chats about one entry; Private Mode |
-| `/discussions`                        | `(dashboard)/discussions/*`                                                 | Saved chats (`getAllChats`, `deleteChat`)                                                                       |
-| `/inspirations`                       | `(dashboard)/inspirations/*`                                                | `generateInspirations` → 3 personalised prompts                                                                 |
-| `/profile`                            | `(dashboard)/profile/*`                                                     | Name / age / hobbies → `profiles.preferences`                                                                   |
-| `/settings`                           | `(dashboard)/settings/{page,settings-view,ai-preferences-form,actions}.tsx` | Theme (next-themes); AI name + proactive mode → `updateAiPreferences`                                           |
-| `POST /api/chat`                      | `src/app/api/chat/route.ts`                                                 | The only route handler — RAG + generation                                                                       |
+| Route                                 | Files                                                                       | Notes                                                                                                       |
+| ------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `/login`                              | `src/app/login/{page,actions}.ts(x)`                                        | Email/password (`login`, `signup`) + `signInWithGoogle` (OAuth)                                             |
+| `/auth/callback`                      | `src/app/auth/callback/route.ts`                                            | PKCE: exchanges the OAuth/email `code` for a session → safe `next`                                          |
+| `/auth/confirm`                       | `src/app/auth/confirm/route.ts`                                             | Email `token_hash` → `verifyOtp` → safe `next` (works on any device)                                        |
+| `/auth/auth-code-error`               | `src/app/auth/auth-code-error/page.tsx`                                     | Where both auth routes send a failed or expired link                                                        |
+| `/`                                   | `(dashboard)/page.tsx`, `new-entry-form.tsx`, `actions.ts`                  | New entry — Tiptap editor → `createEntry`                                                                   |
+| `/entries`                            | `(dashboard)/entries/*`                                                     | Grid/list of entries (plain-text excerpts, built on the server), delete (`deleteEntry`)                     |
+| `/entries/[id]`, `/entries/[id]/edit` | `(dashboard)/entries/[id]/*`, `entries/edit-actions.ts`                     | View (stored HTML through `sanitizeEntryHtml`, on the server) / edit (`updateEntry`)                        |
+| `/chat`                               | `(dashboard)/chat/{page,data,chat-view,chat-message-bubble}.tsx`            | Server page loads AI name, messages and entry → `ChatView`; `?chatId=` resumes, `?entryId=` about one entry |
+| `/discussions`                        | `(dashboard)/discussions/*`                                                 | Saved chats (`getAllChats`, `deleteChat`)                                                                   |
+| `/inspirations`                       | `(dashboard)/inspirations/*`                                                | `generateInspirations` → 3 personalised prompts                                                             |
+| `/profile`                            | `(dashboard)/profile/*`                                                     | Name / age / hobbies → `profiles.preferences`                                                               |
+| `/settings`                           | `(dashboard)/settings/{page,settings-view,ai-preferences-form,actions}.tsx` | Theme (next-themes); AI name + proactive mode → `updateAiPreferences`                                       |
+| `POST /api/chat`                      | `src/app/api/chat/route.ts`                                                 | The only route handler — RAG + generation                                                                   |
 
 `(dashboard)/layout.tsx` wraps every signed-in page in the sidebar shell
 (`src/components/app-sidebar.tsx`).
@@ -107,9 +107,17 @@ Body: `{ message: { content }, chatId, entryId?, isPrivate }`.
    returns `{ assistantMessage: { id, role, content } }` JSON.
 5. If not private: insert the assistant message.
 
-Private Mode writes nothing to the database. Chat history is loaded on the
-client via the `getChatMessages` server action; only the latest user message is
+Private Mode writes nothing to the database. Only the latest user message is
 sent to the model (no multi-turn history in the prompt).
+
+The page (`chat/page.tsx`) does everything before the first paint: a missing or
+invalid `chatId` is replaced by a server `redirect` to a fresh UUID (keeping
+`entryId`); then the AI name, the chat's messages and the entry (as plain text)
+load in parallel through `chat/data.ts` — plain server functions, not Server
+Actions, so the browser can't call them. `ChatView` is keyed by `chatId`. A new
+chat about an entry shows the entry and, once on mount, posts the opening
+prompt (`useEffectEvent` + a ref, so Strict Mode doesn't send it twice).
+Messages render as **text**, never HTML.
 
 ## Re-embedding (backfill)
 
