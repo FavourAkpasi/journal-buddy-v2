@@ -1,20 +1,32 @@
-import { createClient } from '@/lib/supabase/server'
-import { getAllChats } from './actions'
-import { DiscussionsClient } from './discussions-view'
+import { redirect } from "next/navigation"
 
-export default async function DiscussionsPage() {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+import { createClient } from "@/lib/supabase/server"
 
-    const chats = await getAllChats()
+import { getAllChats } from "./actions"
+import { DiscussionsClient } from "./discussions-view"
 
-    // Fetch entries for the new chat dialog
-    const { data: entries } = await supabase
-        .from('entries')
-        .select('id, title, created_at')
-        .eq('user_id', user?.id)
-        .order('created_at', { ascending: false })
-        .limit(20)
+const DiscussionsPage = async () => {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
 
-    return <DiscussionsClient chats={chats || []} entries={entries || []} />
+  if (!user) {
+    redirect("/login")
+  }
+
+  const [chats, { data: entries }] = await Promise.all([
+    getAllChats(),
+    // The entries the new-chat dialog offers to discuss.
+    supabase
+      .from("entries")
+      .select("id, title, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ])
+
+  return <DiscussionsClient chats={chats} entries={entries ?? []} />
 }
+
+export default DiscussionsPage

@@ -79,6 +79,16 @@ data flows through the app.
   Document every new var in `.env.example`.
 - **Journal content is sensitive**: never log entry or message content, never
   send it to Sentry (`sendDefaultPii: false`, replays mask all text).
+- **Never render stored or generated text as HTML.** Chat messages and entry
+  excerpts render as text. The one exception is the entry page, which renders
+  entry HTML only through `sanitizeEntryHtml` (`src/lib/sanitize-entry-html.ts`)
+  in a Server Component — extend its allowlist when you add an editor
+  extension. Security headers (no framing, `nosniff`) live in `next.config.ts`.
+- **Links that look like buttons**: `<Button asChild><Link …/></Button>` —
+  never a `<Button>` inside a `<Link>` (nested interactive elements). A
+  clickable card uses a stretched title link (`after:absolute after:inset-0`)
+  with its other actions above it (`relative z-10`); see `entries-view.tsx`.
+  Anything clickable is a `<button>` or a link, never a `div` with `onClick`.
 - **Classnames**: always `cn()` from `@/lib/utils` — no template-literal
   concatenation.
 - **No nested ternaries** — use early returns or a named helper.
