@@ -57,15 +57,26 @@ describe("ChatView", () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it("renders messages as text, never as HTML", () => {
+  it("never renders a message's HTML, from the user or the AI", () => {
     renderChat({
       initialMessages: [
-        { id: "m1", role: "assistant", content: '<img src=x onerror="x()">' },
+        { id: "m1", role: "user", content: '<img src=x onerror="x()">' },
+        { id: "m2", role: "assistant", content: '<img src=y onerror="y()">' },
       ],
     })
 
     expect(screen.getByText('<img src=x onerror="x()">')).toBeVisible()
     expect(document.querySelector("img")).toBeNull()
+  })
+
+  it("renders the AI's Markdown", () => {
+    renderChat({
+      initialMessages: [
+        { id: "m1", role: "assistant", content: "You did **great**." },
+      ],
+    })
+
+    expect(screen.getByText("great").tagName).toBe("STRONG")
   })
 
   it("opens a new chat about an entry by showing it and asking the AI about it", async () => {
