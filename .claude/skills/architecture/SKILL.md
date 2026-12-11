@@ -33,9 +33,18 @@ Auth) and Google Gemini via the Vercel AI SDK.
 
 - `proxy.ts` (repo root; Next.js 16's renamed `middleware`, Node.js runtime) →
   `updateSession` in `src/lib/supabase/middleware.ts`:
-  refreshes the Supabase session cookie on every request and **redirects any
-  signed-out request to `/login`** unless the path starts with `/login` or
-  `/auth`. Static assets are excluded by the matcher.
+  `getClaims()` refreshes the Supabase session cookie when it's about to
+  expire, and **redirects any signed-out request to `/login`** unless the path
+  starts with `/login` or `/auth`. Static assets are excluded by the matcher.
+- **Who's signed in:** `getAuthUser()` (`src/lib/supabase/auth.ts`) →
+  `{ id, email, user_metadata }` from the verified access token
+  (`auth.getClaims()`), wrapped in React `cache` so the dashboard layout and the
+  page share one check per request. With the project's **asymmetric JWT signing
+  keys** the signature is checked locally against the cached JWKS — no Auth
+  request per check. (On the legacy symmetric secret `getClaims` falls back to
+  a `getUser()` round trip.) The token is trusted until it expires — the same
+  trust the database applies under RLS. Its `user_metadata` is a snapshot, so
+  `updateProfile` refreshes the session after `auth.updateUser`.
 - Server code uses `createClient()` from `src/lib/supabase/server.ts` (cookie-
   bound, per request); client components use `src/lib/supabase/client.ts`.
 - **Auth redirects** go through `src/lib/auth-redirect.ts`. `signup` and
@@ -79,7 +88,7 @@ Auth) and Google Gemini via the Vercel AI SDK.
 `plainText` (editor text, used for embedding) as `FormData` →
 `createEntry` / `updateEntry` (server actions):
 
-1. `getUser()` → reject if signed out.
+1. `getAuthUser()` → reject if signed out.
 2. `embedEntry(title, plainText)` from `src/lib/ai/embeddings.ts`
    (`gemini-embedding-001`, 768 dims, task type `RETRIEVAL_DOCUMENT`). When
    `plainText` is missing (e.g. a title-only edit) it's derived from the HTML
@@ -91,7 +100,7 @@ Auth) and Google Gemini via the Vercel AI SDK.
 
 Body: `{ message: { content }, chatId, entryId?, isPrivate }`.
 
-1. `getUser()` → 401 if signed out.
+1. `getAuthUser()` → 401 if signed out.
 2. Context:
    - `entryId` given → load that one entry (scoped by `user_id`).
    - otherwise → `embedQuery(message)` (same model and size, task type
@@ -146,7 +155,7 @@ prompts.
    add an idempotent `supabase/migrations/<timestamp>_<name>.sql` for the live
    database; test both in `supabase/__tests__/schema.test.ts` (PGlite); run the
    migration in the Supabase SQL editor after merge.
-2. Server action in the route's `actions.ts`: `getUser()` guard, user-scoped
+2. Server action in the route's `actions.ts`: `getAuthUser()` guard, user-scoped
    query, `revalidatePath`, return `{ success } | { error }`.
 3. Client component calls the action, toasts the result.
 4. Tests: `__tests__/actions.test.ts` with `createSupabaseMock` (see

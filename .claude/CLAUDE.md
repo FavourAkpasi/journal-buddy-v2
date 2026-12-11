@@ -60,8 +60,13 @@ data flows through the app.
 
 - **Server first.** Mutations are Server Actions in an `actions.ts` next to the
   route that uses them; the only route handler is `src/app/api/chat/route.ts`.
-  Every action/handler calls `supabase.auth.getUser()` first and returns
-  `{ error: "Not authenticated" }` (or 401) when there's no user.
+  Every page/action/handler calls `getAuthUser()` (`@/lib/supabase/auth`)
+  first and returns `{ error: "Not authenticated" }` (or 401) when there's no
+  user — run it alongside `createClient()` in a `Promise.all`. Never call
+  `supabase.auth.getUser()` in server code: it's a round trip to Supabase Auth
+  every time, while `getAuthUser` verifies the token locally and is cached per
+  request. After `auth.updateUser`, call `auth.refreshSession()` so the token
+  (and so the sidebar) carries the new metadata.
 - **Always scope queries to the user** with `.eq("user_id", user.id)` even
   though RLS also enforces it — defence in depth.
 - **Supabase clients**: `@/lib/supabase/server` in server code,
