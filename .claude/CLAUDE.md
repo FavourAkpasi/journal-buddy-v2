@@ -79,11 +79,16 @@ data flows through the app.
   Document every new var in `.env.example`.
 - **Journal content is sensitive**: never log entry or message content, never
   send it to Sentry (`sendDefaultPii: false`, replays mask all text).
-- **Never render stored or generated text as HTML.** Chat messages and entry
-  excerpts render as text. The one exception is the entry page, which renders
+- **Never render stored or generated text as raw HTML.** The user's chat
+  messages and entry excerpts render as text. The AI's replies render as
+  Markdown through `Markdown` (`@/components/markdown`): no raw HTML, unsafe
+  link targets dropped, images shown as alt text only. The entry page renders
   entry HTML only through `sanitizeEntryHtml` (`src/lib/sanitize-entry-html.ts`)
   in a Server Component — extend its allowlist when you add an editor
   extension. Security headers (no framing, `nosniff`) live in `next.config.ts`.
+- **Rich text styles** come from `@tailwindcss/typography` (`@plugin` in
+  `globals.css`): wrap rendered rich text in `prose prose-sm
+  dark:prose-invert max-w-none`.
 - **Links that look like buttons**: `<Button asChild><Link …/></Button>` —
   never a `<Button>` inside a `<Link>` (nested interactive elements). A
   clickable card uses a stretched title link (`after:absolute after:inset-0`)
@@ -181,6 +186,9 @@ data flows through the app.
   AI SDK 5 depends on undici 5, whose `@fastify/busboy` has open advisories.
   It only backs the SDK's URL-download fetch (same `Agent`/`fetch` API in v6).
   Drop the override when upgrading to AI SDK 7.
+- It also pins `postcss-selector-parser` to `^6.1.6` under
+  `@tailwindcss/typography`, which pins a vulnerable 6.0.10 exactly (build-time
+  only). Drop it once typography depends on a fixed version.
 
 ## Quality gates
 

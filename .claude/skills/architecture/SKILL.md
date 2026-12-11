@@ -117,7 +117,9 @@ load in parallel through `chat/data.ts` — plain server functions, not Server
 Actions, so the browser can't call them. `ChatView` is keyed by `chatId`. A new
 chat about an entry shows the entry and, once on mount, posts the opening
 prompt (`useEffectEvent` + a ref, so Strict Mode doesn't send it twice).
-Messages render as **text**, never HTML.
+The user's messages render as text; the AI's as Markdown through
+`@/components/markdown` (no raw HTML, no images). The system prompt asks for
+light Markdown.
 
 ## Re-embedding (backfill)
 
