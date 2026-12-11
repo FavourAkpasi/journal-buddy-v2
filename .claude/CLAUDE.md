@@ -173,6 +173,15 @@ data flows through the app.
   matching exact versions — bump them together.
 - No E2E (Playwright) yet.
 
+## Dependencies
+
+- `npm audit` should stay at 0. Prefer updating within the current major
+  (`npm update --save`); a major upgrade gets its own PR.
+- `package.json` `overrides` pins `undici` to v6 under `@ai-sdk/provider-utils`:
+  AI SDK 5 depends on undici 5, whose `@fastify/busboy` has open advisories.
+  It only backs the SDK's URL-download fetch (same `Agent`/`fetch` API in v6).
+  Drop the override when upgrading to AI SDK 7.
+
 ## Quality gates
 
 After React changes run the `react-doctor` skill's regression check
