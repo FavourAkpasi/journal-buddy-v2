@@ -59,8 +59,9 @@ data flows through the app.
 ## Rules
 
 - **Server first.** Mutations are Server Actions in an `actions.ts` next to the
-  route that uses them; the only route handler is `src/app/api/chat/route.ts`.
-  Every page/action/handler calls `getAuthUser()` (`@/lib/supabase/auth`)
+  route that uses them. The only route handlers are `src/app/api/chat/route.ts`
+  and the scheduled `src/app/api/keep-alive/route.ts` (see Deploy). Every
+  page/action/handler (except keep-alive, which has no user) calls `getAuthUser()` (`@/lib/supabase/auth`)
   first and returns `{ error: "Not authenticated" }` (or 401) when there's no
   user — run it alongside `createClient()` in a `Promise.all`. Never call
   `supabase.auth.getUser()` in server code: it's a round trip to Supabase Auth
@@ -248,14 +249,27 @@ protection.
 ## Deploy (Vercel)
 
 Git-connected: merging to `main` deploys Production; every PR gets a Preview.
+Production is served at `https://journalbuddy.akpasi.com` (custom domain on the
+Vercel-registered `akpasi.com`); `journal-buddy-v2.vercel.app` still works.
 Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 `GOOGLE_GENERATIVE_AI_API_KEY` and the Sentry vars in Vercel → Settings →
 Environment Variables. `NEXT_PUBLIC_*` vars are inlined at build time — changing
 them needs a redeploy. In Supabase → Authentication → URL Configuration:
-- Set the Site URL to the production URL.
+- Set the Site URL to `https://journalbuddy.akpasi.com`.
 - Under Redirect URLs, allow `<prod>/**`, `http://localhost:3000/**` and the
   Vercel preview wildcard (`https://*-<team-slug>.vercel.app/**`). Without
   them, auth emails and Google sign-in fall back to the Site URL.
 
 Auth redirects are built in `src/lib/auth-redirect.ts` (see the architecture
 skill).
+
+**Keep-alive schedule.** Free Supabase projects pause after a week without
+activity. `vercel.json` declares a Vercel Schedule, `supabase-keep-alive`
+(daily at 06:00 UTC, up to 15 min jitter on Hobby), whose private function
+target is `src/app/api/keep-alive/route.ts`. It's wrapped in `handleSchedule`
+from `@vercel/schedules` and runs one head-only count via `pingDatabase`
+(`src/lib/supabase/keep-alive.ts`). Only Vercel's scheduler can invoke it, so
+there's no `CRON_SECRET`; it's excluded from `proxy.ts`'s matcher. Keep the
+schedule name stable — renaming it resets its history. Check runs with
+`vercel schedules executions list supabase-keep-alive` or the project's
+Schedules tab.
