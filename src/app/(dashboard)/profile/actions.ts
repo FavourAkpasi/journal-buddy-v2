@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { sanitizeHobbies } from "@/lib/hobbies"
 import { reportError } from "@/lib/report-error"
 import { readPreferences } from "@/lib/supabase/preferences"
+import { getAuthUser } from "@/lib/supabase/auth"
 import { createClient } from "@/lib/supabase/server"
 
 const MIN_AGE = 1
@@ -20,10 +21,7 @@ const parseAge = (value: FormDataEntryValue | null) => {
 }
 
 export const updateProfile = async (formData: FormData) => {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
 
   if (!user) {
     return { error: "Not authenticated" }
@@ -52,12 +50,19 @@ export const updateProfile = async (formData: FormData) => {
     return { error: "Couldn't load your profile. Please try again." }
   }
 
-  // The sidebar reads the name from the auth user's metadata.
+  // The sidebar reads the name from the auth user's metadata, via the access
+  // token (getAuthUser). A token only carries new metadata once it's reissued,
+  // so refresh the session: the re-render below then sees the new name.
   const { error: metadataError } = await supabase.auth.updateUser({
     data: { full_name: fullName },
   })
   if (metadataError) {
     reportError(metadataError, { action: "profile.update_metadata" })
+  } else {
+    const { error: refreshError } = await supabase.auth.refreshSession()
+    if (refreshError) {
+      reportError(refreshError, { action: "profile.refresh_session" })
+    }
   }
 
   const { error } = await supabase

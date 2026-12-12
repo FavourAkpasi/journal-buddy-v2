@@ -1,6 +1,5 @@
 "use client"
 
-import type { User as AuthUser } from "@supabase/supabase-js"
 import {
   Book,
   MessageSquare,
@@ -16,6 +15,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signout } from "@/app/login/actions"
 import { isNavItemActive } from "@/lib/nav"
+import type { AuthUser } from "@/lib/supabase/auth"
 import { capitalizeFirst, getInitials } from "@/lib/user-display"
 
 import {

@@ -3,15 +3,35 @@ import { describe, expect, it, vi } from "vitest"
 import { createServerClient } from "@supabase/ssr"
 import { NextRequest } from "next/server"
 
-
 import { updateSession } from "../middleware"
 
 vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn() }))
 
-const withUser = (user: { id: string } | null) =>
-  vi.mocked(createServerClient).mockReturnValue({
-    auth: { getUser: async () => ({ data: { user } }) },
-  } as never)
+type CookieOptions = Parameters<typeof createServerClient>[2]["cookies"]
+
+const getUser = vi.fn()
+
+/** Mocks a client whose getClaims returns claims for `userId` (or none). */
+const withUser = (
+  userId: string | null,
+  onGetClaims?: (cookies: CookieOptions) => void
+) =>
+  vi
+    .mocked(createServerClient)
+    .mockImplementation((_url, _key, { cookies }) => {
+      return {
+        auth: {
+          getClaims: async () => {
+            onGetClaims?.(cookies)
+            return {
+              data: userId ? { claims: { sub: userId } } : null,
+              error: null,
+            }
+          },
+          getUser,
+        },
+      } as never
+    })
 
 const request = (path: string) =>
   new NextRequest(new URL(path, "http://localhost:3000"))
@@ -35,9 +55,24 @@ describe("updateSession", () => {
     }
   )
 
-  it("lets signed-in users through", async () => {
-    withUser({ id: "user-1" })
+  it("lets signed-in users through without calling Supabase Auth's getUser", async () => {
+    withUser("user-1")
+
     const res = await updateSession(request("/entries"))
+
     expect(res.headers.get("location")).toBeNull()
+    expect(getUser).not.toHaveBeenCalled()
+  })
+
+  it("passes a refreshed session's cookies on to the browser", async () => {
+    withUser("user-1", (cookies) =>
+      cookies.setAll?.([
+        { name: "sb-token", value: "fresh", options: { path: "/" } },
+      ])
+    )
+
+    const res = await updateSession(request("/entries"))
+
+    expect(res.cookies.get("sb-token")?.value).toBe("fresh")
   })
 })

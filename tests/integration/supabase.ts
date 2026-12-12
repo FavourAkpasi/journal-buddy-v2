@@ -27,7 +27,11 @@ export type QueryResult = {
 
 type TableResult = QueryResult | ((query: MockQuery) => QueryResult)
 
-export type MockUser = { id: string; email?: string }
+export type MockUser = {
+  id: string
+  email?: string
+  user_metadata?: Record<string, unknown>
+}
 
 type SupabaseMockOptions = {
   /** The signed-in user. Pass `null` for a signed-out session. */
@@ -109,6 +113,25 @@ export const createSupabaseMock = ({
     ),
     auth: {
       getUser: vi.fn(() => Promise.resolve({ data: { user }, error: null })),
+      // What `getAuthUser` (src/lib/supabase/auth.ts) reads: the user's id is
+      // the token's `sub`. A signed-out session has no claims.
+      getClaims: vi.fn(() =>
+        Promise.resolve({
+          data: user
+            ? {
+                claims: {
+                  sub: user.id,
+                  email: user.email,
+                  user_metadata: user.user_metadata ?? {},
+                },
+              }
+            : null,
+          error: null,
+        })
+      ),
+      refreshSession: vi.fn(() =>
+        Promise.resolve({ data: { session: null, user }, error: null })
+      ),
       updateUser: vi.fn(() => Promise.resolve({ data: {}, error: null })),
       signInWithPassword: vi.fn(() => Promise.resolve({ error: null })),
       signUp: vi.fn(() => Promise.resolve({ error: null })),

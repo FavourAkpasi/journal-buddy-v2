@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 
 import { htmlToPlainText } from "@/lib/html-to-text"
+import { getAuthUser } from "@/lib/supabase/auth"
 import { createClient } from "@/lib/supabase/server"
 import type { EntryListItem } from "@/types/database"
 
@@ -12,10 +13,10 @@ export const dynamic = "force-dynamic"
 const EXCERPT_LENGTH = 300
 
 const EntriesPage = async () => {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const [supabase, user] = await Promise.all([
+    createClient(),
+    getAuthUser(),
+  ])
 
   if (!user) {
     redirect("/login")

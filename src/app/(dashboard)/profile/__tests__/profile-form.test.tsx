@@ -1,4 +1,3 @@
-import type { User } from "@supabase/supabase-js"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 
@@ -10,6 +9,7 @@ import {
   within,
 } from "@tests/integration"
 
+import type { AuthUser } from "@/lib/supabase/auth"
 import type { Profile } from "@/types/database"
 
 import { updateProfile } from "../actions"
@@ -18,7 +18,11 @@ import { ProfileForm } from "../profile-form"
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock("../actions", () => ({ updateProfile: vi.fn() }))
 
-const user = { email: "ada@example.com" } as User
+const user: AuthUser = {
+  id: "user-1",
+  email: "ada@example.com",
+  user_metadata: {},
+}
 
 const profileWith = (hobbies: string[]) =>
   ({

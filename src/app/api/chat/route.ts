@@ -1,3 +1,4 @@
+import { getAuthUser } from '@/lib/supabase/auth'
 import { createClient } from '@/lib/supabase/server'
 import { generateText } from 'ai'
 import { google } from '@ai-sdk/google'
@@ -11,12 +12,11 @@ import type { MatchedDocument } from '@/types/database'
 export const maxDuration = 30
 
 export async function POST(req: Request) {
-    const [{ message, chatId, entryId, isPrivate }, supabase] = await Promise.all([
+    const [{ message, chatId, entryId, isPrivate }, supabase, user] = await Promise.all([
         req.json(),
         createClient(),
+        getAuthUser(),
     ])
-
-    const { data: { user } } = await supabase.auth.getUser()
 
     if (!user) {
         return new Response('Unauthorized', { status: 401 })

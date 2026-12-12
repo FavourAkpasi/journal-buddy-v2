@@ -1,22 +1,23 @@
-import type { User } from "@supabase/supabase-js"
 import { describe, expect, it, vi } from "vitest"
 
 import { renderWithProviders, screen, within } from "@tests/integration"
 
 import { AppSidebar } from "@/components/app-sidebar"
 import { SidebarProvider } from "@/components/ui/sidebar"
+import type { AuthUser } from "@/lib/supabase/auth"
 
 const navigation = vi.hoisted(() => ({ pathname: "/" }))
 
 vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }))
 vi.mock("@/app/login/actions", () => ({ signout: vi.fn() }))
 
-const user = {
+const user: AuthUser = {
+  id: "user-1",
   email: "ada@example.com",
   user_metadata: { full_name: "Ada" },
-} as unknown as User
+}
 
-const renderAt = (pathname: string, asUser: User = user) => {
+const renderAt = (pathname: string, asUser: AuthUser = user) => {
   navigation.pathname = pathname
   return renderWithProviders(
     <SidebarProvider>
@@ -25,11 +26,11 @@ const renderAt = (pathname: string, asUser: User = user) => {
   )
 }
 
-const userNamed = (fullName?: string) =>
-  ({
-    email: "ada@example.com",
-    user_metadata: fullName === undefined ? {} : { full_name: fullName },
-  }) as unknown as User
+const userNamed = (fullName?: string): AuthUser => ({
+  id: "user-1",
+  email: "ada@example.com",
+  user_metadata: fullName === undefined ? {} : { full_name: fullName },
+})
 
 const activeLinks = () =>
   screen

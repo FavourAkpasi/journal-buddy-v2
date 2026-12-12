@@ -149,4 +149,54 @@ describe("updateProfile", () => {
       { action: "profile.update" }
     )
   })
+
+  describe("the sidebar name", () => {
+    it("refreshes the session after saving the name, so the token carries it", async () => {
+      const supabase = useSupabase()
+
+      await updateProfile(profileForm({ fullName: "Ada" }))
+
+      expect(supabase.client.auth.updateUser).toHaveBeenCalledWith({
+        data: { full_name: "Ada" },
+      })
+      expect(supabase.client.auth.refreshSession).toHaveBeenCalledTimes(1)
+      expect(
+        supabase.client.auth.updateUser.mock.invocationCallOrder[0]
+      ).toBeLessThan(
+        supabase.client.auth.refreshSession.mock.invocationCallOrder[0]
+      )
+    })
+
+    it("doesn't refresh when the name couldn't be saved", async () => {
+      const supabase = useSupabase()
+      const error = { name: "AuthApiError", message: "boom" }
+      supabase.client.auth.updateUser.mockResolvedValueOnce({
+        data: {},
+        error,
+      } as never)
+
+      await updateProfile(profileForm({ fullName: "Ada" }))
+
+      expect(reportError).toHaveBeenCalledWith(error, {
+        action: "profile.update_metadata",
+      })
+      expect(supabase.client.auth.refreshSession).not.toHaveBeenCalled()
+    })
+
+    it("reports a failed refresh but still saves the profile", async () => {
+      const supabase = useSupabase()
+      const error = { name: "AuthApiError", message: "refresh failed" }
+      supabase.client.auth.refreshSession.mockResolvedValueOnce({
+        data: { session: null, user: null },
+        error,
+      } as never)
+
+      const result = await updateProfile(profileForm({ fullName: "Ada" }))
+
+      expect(reportError).toHaveBeenCalledWith(error, {
+        action: "profile.refresh_session",
+      })
+      expect(result).toEqual({ success: "Profile updated successfully" })
+    })
+  })
 })

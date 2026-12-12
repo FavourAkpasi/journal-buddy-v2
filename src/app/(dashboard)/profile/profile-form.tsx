@@ -3,7 +3,6 @@
 import { useState, type KeyboardEvent } from "react"
 import { unstable_rethrow } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
-import type { User } from "@supabase/supabase-js"
 import { Plus, X } from "lucide-react"
 import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
@@ -30,6 +29,7 @@ import {
   hobbyError,
   normalizeHobby,
 } from "@/lib/hobbies"
+import type { AuthUser } from "@/lib/supabase/auth"
 import type { Profile } from "@/types/database"
 
 import { updateProfile } from "./actions"
@@ -65,7 +65,7 @@ const toFormData = ({ fullName, age, hobbies }: ProfileFormValues) => {
   return formData
 }
 
-type ProfileFormProps = { user: User; profile: Profile | null }
+type ProfileFormProps = { user: AuthUser; profile: Profile | null }
 
 export const ProfileForm = ({ user, profile }: ProfileFormProps) => {
   const {
