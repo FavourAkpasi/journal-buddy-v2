@@ -17,15 +17,18 @@ import { cn } from "@/lib/utils"
 import { login, signInWithGoogle, signup } from "./actions"
 import { CheckEmail } from "./check-email"
 
-const authSchema = z.object({
+const loginSchema = z.object({
   email: z.string().email({ message: "Invalid email address" }),
   password: z
     .string()
     .min(6, { message: "Password must be at least 6 characters" }),
-  fullName: z.string().optional(),
 })
 
-type AuthFormValues = z.infer<typeof authSchema>
+const signupSchema = loginSchema.extend({ fullName: z.string().optional() })
+
+type LoginValues = z.infer<typeof loginSchema>
+
+type SignupValues = z.infer<typeof signupSchema>
 
 type AuthTab = "login" | "signup"
 
@@ -34,8 +37,13 @@ type PendingAction = "login" | "signup" | "google"
 const TRIGGER_CLASSES =
   "relative z-10 h-10 border-0 text-muted-foreground transition-colors duration-300 data-[state=active]:bg-transparent data-[state=active]:text-primary-foreground data-[state=active]:shadow-none dark:text-muted-foreground dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-transparent dark:data-[state=active]:text-primary-foreground"
 
+// Both panels stay mounted in one grid cell, so the card always has the
+// taller (sign-up) panel's height and never resizes when switching tabs. The
+// hidden one is invisible and inert; the shown one flips in each time.
 const PANEL_CLASSES =
-  "flex origin-left animate-flip-in flex-col gap-4 motion-reduce:animate-none"
+  "col-start-1 row-start-1 mt-0 origin-left data-[state=active]:animate-flip-in data-[state=inactive]:invisible motion-reduce:data-[state=active]:animate-none"
+
+const FORM_CLASSES = "flex flex-col gap-4"
 
 const FieldError = ({ message }: { message?: string }) =>
   message ? <p className="text-sm text-destructive">{message}</p> : null
@@ -92,13 +100,18 @@ export const AuthCard = () => {
     }
   }
 
-  const form = useForm<AuthFormValues>({
-    resolver: zodResolver(authSchema),
+  const loginForm = useForm<LoginValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
+  })
+  const signupForm = useForm<SignupValues>({
+    resolver: zodResolver(signupSchema),
     defaultValues: { email: "", password: "", fullName: "" },
   })
-  const { errors } = form.formState
+  const loginErrors = loginForm.formState.errors
+  const signupErrors = signupForm.formState.errors
 
-  const onLogin = (data: AuthFormValues) =>
+  const onLogin = (data: LoginValues) =>
     run("login", async () => {
       const formData = new FormData()
       formData.append("email", data.email)
@@ -110,7 +123,7 @@ export const AuthCard = () => {
       }
     })
 
-  const onSignup = (data: AuthFormValues) =>
+  const onSignup = (data: SignupValues) =>
     run("signup", async () => {
       const formData = new FormData()
       formData.append("email", data.email)
@@ -123,7 +136,7 @@ export const AuthCard = () => {
       if (result?.error) {
         toast.error(result.error)
       } else if (result?.success) {
-        form.resetField("password")
+        signupForm.resetField("password")
         setSentTo(data.email)
       }
     })
@@ -136,6 +149,18 @@ export const AuthCard = () => {
         toast.error(result.error)
       }
     })
+
+  // Each tab has its own form; carry a typed email across so switching tabs
+  // doesn't lose it.
+  const switchTab = (next: AuthTab) => {
+    if (next === "signup" && !signupForm.getValues("email")) {
+      signupForm.setValue("email", loginForm.getValues("email"))
+    }
+    if (next === "login" && !loginForm.getValues("email")) {
+      loginForm.setValue("email", signupForm.getValues("email"))
+    }
+    setTab(next)
+  }
 
   const showForm = (next: AuthTab) => {
     setSentTo(null)
@@ -156,7 +181,7 @@ export const AuthCard = () => {
     <Card className="gap-5 p-7 shadow-2xl shadow-black/10">
       <Tabs
         value={tab}
-        onValueChange={(value) => setTab(value as AuthTab)}
+        onValueChange={(value) => switchTab(value as AuthTab)}
         className="gap-5"
       >
         <TabsList className="relative grid h-auto w-full grid-cols-2 p-1">
@@ -175,104 +200,128 @@ export const AuthCard = () => {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="login">
-          <form
-            onSubmit={form.handleSubmit(onLogin)}
-            noValidate
+        <div className="grid">
+          <TabsContent
+            value="login"
+            forceMount
+            inert={tab !== "login"}
+            aria-hidden={tab !== "login"}
             className={PANEL_CLASSES}
           >
-            <div className="space-y-1">
-              <h2 className="text-xl font-semibold">Welcome back</h2>
-              <p className="text-sm text-muted-foreground">
-                Log in to pick up where you left off.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="you@example.com"
-                className="h-11"
-                {...form.register("email")}
-              />
-              <FieldError message={errors.email?.message} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="At least 6 characters"
-                className="h-11"
-                {...form.register("password")}
-              />
-              <FieldError message={errors.password?.message} />
-            </div>
-            <LoadingButton
-              type="submit"
-              className="h-11 w-full"
-              loading={pending === "login"}
-              disabled={pending !== null}
+            <form
+              onSubmit={loginForm.handleSubmit(onLogin)}
+              noValidate
+              className={cn(FORM_CLASSES, "h-full justify-center")}
             >
-              Log in
-            </LoadingButton>
-          </form>
-        </TabsContent>
+              <div className="space-y-1">
+                <h2 className="text-xl font-semibold">Welcome back</h2>
+                <p className="text-sm text-muted-foreground">
+                  Log in to pick up where you left off.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  className="h-11"
+                  {...loginForm.register("email")}
+                />
+                <FieldError message={loginErrors.email?.message} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="At least 6 characters"
+                  className="h-11"
+                  {...loginForm.register("password")}
+                />
+                <FieldError message={loginErrors.password?.message} />
+              </div>
+              <LoadingButton
+                type="submit"
+                className="h-11 w-full"
+                loading={pending === "login"}
+                disabled={pending !== null}
+              >
+                Log in
+              </LoadingButton>
+              <p className="text-center text-sm text-muted-foreground">
+                New here?{" "}
+                <button
+                  type="button"
+                  onClick={() => switchTab("signup")}
+                  className="font-medium text-foreground underline-offset-4 hover:underline"
+                >
+                  Create an account
+                </button>
+              </p>
+            </form>
+          </TabsContent>
 
-        <TabsContent value="signup">
-          <form
-            onSubmit={form.handleSubmit(onSignup)}
-            noValidate
+          <TabsContent
+            value="signup"
+            forceMount
+            inert={tab !== "signup"}
+            aria-hidden={tab !== "signup"}
             className={PANEL_CLASSES}
           >
-            <div className="space-y-1">
-              <h2 className="text-xl font-semibold">Start your journal</h2>
-              <p className="text-sm text-muted-foreground">
-                Free to use. Only you can read your entries.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="signup-name">Full name</Label>
-              <Input
-                id="signup-name"
-                placeholder="Ada Lovelace"
-                className="h-11"
-                {...form.register("fullName")}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="signup-email">Email</Label>
-              <Input
-                id="signup-email"
-                type="email"
-                placeholder="you@example.com"
-                className="h-11"
-                {...form.register("email")}
-              />
-              <FieldError message={errors.email?.message} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="signup-password">Password</Label>
-              <Input
-                id="signup-password"
-                type="password"
-                placeholder="At least 6 characters"
-                className="h-11"
-                {...form.register("password")}
-              />
-              <FieldError message={errors.password?.message} />
-            </div>
-            <LoadingButton
-              type="submit"
-              className="h-11 w-full"
-              loading={pending === "signup"}
-              disabled={pending !== null}
+            <form
+              onSubmit={signupForm.handleSubmit(onSignup)}
+              noValidate
+              className={FORM_CLASSES}
             >
-              Create account
-            </LoadingButton>
-          </form>
-        </TabsContent>
+              <div className="space-y-1">
+                <h2 className="text-xl font-semibold">Start your journal</h2>
+                <p className="text-sm text-muted-foreground">
+                  Free to use. Only you can read your entries.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="signup-name">Full name</Label>
+                <Input
+                  id="signup-name"
+                  placeholder="Ada Lovelace"
+                  className="h-11"
+                  {...signupForm.register("fullName")}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="signup-email">Email</Label>
+                <Input
+                  id="signup-email"
+                  type="email"
+                  placeholder="you@example.com"
+                  className="h-11"
+                  {...signupForm.register("email")}
+                />
+                <FieldError message={signupErrors.email?.message} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="signup-password">Password</Label>
+                <Input
+                  id="signup-password"
+                  type="password"
+                  placeholder="At least 6 characters"
+                  className="h-11"
+                  {...signupForm.register("password")}
+                />
+                <FieldError message={signupErrors.password?.message} />
+              </div>
+              <LoadingButton
+                type="submit"
+                className="h-11 w-full"
+                loading={pending === "signup"}
+                disabled={pending !== null}
+              >
+                Create account
+              </LoadingButton>
+            </form>
+          </TabsContent>
+        </div>
       </Tabs>
 
       <div className="flex items-center gap-3 text-xs text-muted-foreground">

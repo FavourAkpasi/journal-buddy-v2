@@ -120,6 +120,8 @@
   --animate-flip-in: flip-in 0.45s cubic-bezier(0.3, 0.7, 0.4, 1) both;
   --animate-fade-out-up: fade-out-up 0.9s ease both;
   --animate-typing-dot: typing-dot 1s ease-in-out infinite;
+  --animate-caret: caret 1s steps(1) infinite;
+  --animate-sweep: sweep 2.4s linear infinite;
 
   @keyframes pop {
     0% {
@@ -150,6 +152,16 @@
       transform: translateY(-12px);
     }
   }
+  @keyframes caret {
+    50% {
+      opacity: 0;
+    }
+  }
+  @keyframes sweep {
+    to {
+      transform: rotate(1turn);
+    }
+  }
   @keyframes typing-dot {
     0%,
     80%,
@@ -162,6 +174,23 @@
       opacity: 1;
     }
   }
+}
+
+/* A faint square grid, drawn in the foreground colour (the memory map). */
+@utility bg-grid {
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in oklab, var(--color-foreground) 7%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--color-foreground) 7%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 22px 22px;
+  background-position: center;
 }
 
 @layer base {

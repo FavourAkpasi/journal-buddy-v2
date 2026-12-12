@@ -28,12 +28,18 @@ Auth) and Google Gemini via the Vercel AI SDK.
 | `POST /api/keep-alive`                | `src/app/api/keep-alive/route.ts`                                           | Private Vercel Schedule target — daily database ping (see below)                                            |
 
 `/login` is also the public landing page. `page.tsx` is a Server Component
-laying out the pitch, `AuthCard` (the forms, `react-hook-form` + the auth
-actions; a sent sign-up swaps in `CheckEmail`) and `MemoryDemo`: a scripted,
-looping chat + memory map that never touches real data or the AI. Its timeline
-is pure (`memory-demo-script.ts`: `advance` ticks the clock, `frameAt` derives
-what to draw). Motion uses the `animate-*` keyframes in `globals.css`, and
-honours `prefers-reduced-motion` (a still frame, `motion-reduce:` classes).
+laying out the pitch (its verb cycles in `RotatingWord`), a `ThemeSwitcher`
+(`src/components/theme-switcher.tsx`), `AuthCard` and `MemoryDemo`.
+`AuthCard` has one `react-hook-form` form per tab; both panels stay mounted in
+one grid cell (the hidden one `inert`) so the card never changes height, and a
+sent sign-up swaps in `CheckEmail`. `MemoryDemo` is a scripted, looping chat +
+memory map that never touches real data or the AI. Its timeline is pure
+(`memory-demo-script.ts`: `advance` ticks the clock, `frameAt` derives what to
+draw, `timelineFor` gives each beat's time). Map positions are in
+`MAP_WIDTH × MAP_HEIGHT` units rendered as percentages, so it scales to any
+width. Motion uses the `animate-*` keyframes and the `bg-grid` utility in
+`globals.css`, and honours `prefers-reduced-motion` via
+`usePrefersReducedMotion` (a still frame, `motion-reduce:` classes).
 
 `(dashboard)/layout.tsx` wraps every signed-in page in the sidebar shell
 (`src/components/app-sidebar.tsx`).

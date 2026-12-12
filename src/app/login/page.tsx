@@ -2,10 +2,12 @@ import type { Metadata } from "next"
 import { Instrument_Serif } from "next/font/google"
 import { ArrowUpRight } from "lucide-react"
 
+import { ThemeSwitcher } from "@/components/theme-switcher"
 import { cn } from "@/lib/utils"
 
 import { AuthCard } from "./auth-card"
 import { MemoryDemo } from "./memory-demo"
+import { RotatingWord } from "./rotating-word"
 
 const instrumentSerif = Instrument_Serif({
   weight: "400",
@@ -44,18 +46,22 @@ const LoginPage = () => (
     )}
   >
     <div className="mx-auto flex min-h-screen max-w-7xl flex-col gap-10 px-5 py-8 sm:px-8 lg:px-12">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+      <header className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 text-[17px] font-semibold">
           <Logo />
           JournalBuddy
         </div>
-        <a
-          href="https://github.com/FavourAkpasi/journal-buddy-v2"
-          className="flex items-center gap-1 text-sm hover:text-amber-700 dark:hover:text-amber-400"
-        >
-          View the code
-          <ArrowUpRight className="size-3.5" aria-hidden="true" />
-        </a>
+        <div className="flex items-center gap-3 sm:gap-4">
+          <a
+            href="https://github.com/FavourAkpasi/journal-buddy-v2"
+            className="flex items-center gap-1 text-sm hover:text-amber-700 dark:hover:text-amber-400"
+          >
+            <span className="sm:hidden">Code</span>
+            <span className="hidden sm:inline">View the code</span>
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </a>
+          <ThemeSwitcher />
+        </div>
       </header>
 
       <main className="grid flex-1 content-start items-start gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:content-center lg:gap-x-16">
@@ -64,12 +70,10 @@ const LoginPage = () => (
             An AI journaling companion
           </span>
           <h1 className="font-serif text-5xl leading-none sm:text-6xl xl:text-7xl">
-            A journal that
+            {/* The space before <br /> keeps "that remembers" apart for screen readers. */}
+            {"A journal that "}
             <br />
-            <em className="text-amber-700 dark:text-amber-400">
-              remembers
-            </em>{" "}
-            for you.
+            <RotatingWord />
           </h1>
           <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
             Text it like a friend. While it replies, it searches everything
@@ -77,7 +81,7 @@ const LoginPage = () => (
           </p>
         </div>
 
-        <div className="w-full max-w-md justify-self-center lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-w-none lg:self-center">
+        <div className="w-full max-w-md justify-self-center lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-w-none lg:self-end">
           <AuthCard />
         </div>
 

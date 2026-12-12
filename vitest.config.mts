@@ -40,8 +40,8 @@ export default defineConfig({
       // can only go up. Ratchet these up as tests are added.
       thresholds: {
         statements: 86,
-        branches: 82,
-        functions: 83,
+        branches: 83,
+        functions: 84,
         lines: 86,
       },
     },

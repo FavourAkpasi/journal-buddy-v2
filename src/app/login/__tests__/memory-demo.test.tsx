@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@tests/integration"
 
 import { MemoryDemo } from "../memory-demo"
-import { EXCHANGES } from "../memory-demo-script"
+import { EXCHANGES, timelineFor } from "../memory-demo-script"
+
+const times = timelineFor(EXCHANGES[0])
 
 const preferReducedMotion = (reduce: boolean) => {
   vi.mocked(window.matchMedia).mockImplementation(
@@ -33,18 +35,23 @@ describe("MemoryDemo", () => {
     }
   })
 
-  it("plays the conversation over time", () => {
+  it("types the question, sends it and plays the reply over time", () => {
     preferReducedMotion(false)
     render(<MemoryDemo />)
+    expect(screen.getByText("Message JournalBuddy")).toBeInTheDocument()
+
+    act(() => vi.advanceTimersByTime(times.typeAt + 200))
+    expect(screen.queryByText("Message JournalBuddy")).not.toBeInTheDocument()
     expect(screen.queryByText(EXCHANGES[0].question)).not.toBeInTheDocument()
 
-    act(() => vi.advanceTimersByTime(300))
+    act(() => vi.advanceTimersByTime(times.sendAt - times.typeAt - 150))
     expect(screen.getByText(EXCHANGES[0].question)).toBeInTheDocument()
 
-    act(() => vi.advanceTimersByTime(1000))
+    act(() => vi.advanceTimersByTime(times.scanAt - times.sendAt + 200))
     expect(screen.getByText("Searching your entries…")).toBeInTheDocument()
+    expect(screen.getByText("Message JournalBuddy")).toBeInTheDocument()
 
-    act(() => vi.advanceTimersByTime(4000))
+    act(() => vi.advanceTimersByTime(times.doneAt - times.scanAt))
     expect(screen.getByText(EXCHANGES[0].answer)).toBeInTheDocument()
   })
 

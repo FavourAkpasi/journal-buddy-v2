@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useState } from "react"
 import { ArrowUp } from "lucide-react"
 
+import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion"
 import { cn } from "@/lib/utils"
 
 import {
@@ -16,21 +17,6 @@ import {
   type Message,
   type NodeFrame,
 } from "./memory-demo-script"
-
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)"
-
-const subscribeToMotion = (onChange: () => void) => {
-  const query = window.matchMedia(REDUCED_MOTION)
-  query.addEventListener("change", onChange)
-  return () => query.removeEventListener("change", onChange)
-}
-
-const usePrefersReducedMotion = () =>
-  useSyncExternalStore(
-    subscribeToMotion,
-    () => window.matchMedia(REDUCED_MOTION).matches,
-    () => false
-  )
 
 const Avatar = ({ className }: { className?: string }) => (
   <span
@@ -74,10 +60,15 @@ const TypingBubble = () => (
   </div>
 )
 
+const percent = (value: number, of: number) => `${(value / of) * 100}%`
+
 const MapNode = ({ node }: { node: NodeFrame }) => (
   <div
     className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1"
-    style={{ left: node.x, top: node.y }}
+    style={{
+      left: percent(node.x, MAP_WIDTH),
+      top: percent(node.y, MAP_HEIGHT),
+    }}
   >
     <span
       className={cn(
@@ -88,7 +79,7 @@ const MapNode = ({ node }: { node: NodeFrame }) => (
     />
     <span
       className={cn(
-        "text-[11px] whitespace-nowrap text-muted-foreground transition-colors",
+        "rounded-sm bg-background/60 px-1 text-[11px] whitespace-nowrap text-muted-foreground backdrop-blur-[2px] transition-colors",
         node.matched && "text-foreground"
       )}
     >
@@ -97,28 +88,79 @@ const MapNode = ({ node }: { node: NodeFrame }) => (
   </div>
 )
 
-const MemoryMap = ({ nodes }: { nodes: NodeFrame[] }) => (
-  <div
-    className="relative mx-auto"
-    style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}
-  >
-    {nodes.map((node) => (
+type MemoryMapProps = { nodes: NodeFrame[]; scanning: boolean }
+
+/**
+ * Entries are placed in MAP_WIDTH × MAP_HEIGHT units and stretched to fit the
+ * box, so the map fills whatever width it gets. The links to matched entries
+ * are SVG lines in the same percentages, each drawn in from the centre.
+ */
+const MemoryMap = ({ nodes, scanning }: MemoryMapProps) => (
+  <div className="relative isolate flex-1 overflow-hidden">
+    <div className="absolute inset-0 -z-10 bg-grid mask-[radial-gradient(ellipse_at_center,black_35%,transparent_80%)]" />
+    {[96, 176, 256].map((size) => (
       <span
-        key={`ray-${node.label}`}
-        className="absolute h-[1.5px] origin-left bg-linear-to-r from-amber-500/90 to-amber-500/20 transition-[width,opacity] duration-500 ease-out"
-        style={{
-          left: MAP_WIDTH / 2,
-          top: MAP_HEIGHT / 2,
-          width: node.rayLength,
-          opacity: node.rayLength ? 1 : 0,
-          transform: `rotate(${node.rayAngle}deg)`,
-        }}
+        key={size}
+        className="absolute top-1/2 left-1/2 -z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-amber-600/15 dark:border-amber-400/10"
+        style={{ width: size, height: size }}
       />
     ))}
-    {nodes.map((node) => (
-      <MapNode key={node.label} node={node} />
-    ))}
-    <Avatar className="absolute top-1/2 left-1/2 size-[26px] -translate-x-1/2 -translate-y-1/2 text-[15px]" />
+    <div
+      className={cn(
+        "absolute top-1/2 left-1/2 -z-10 size-[560px] -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity duration-500 motion-reduce:hidden",
+        scanning && "opacity-100"
+      )}
+    >
+      <div className="size-full animate-sweep rounded-full bg-[conic-gradient(from_0deg,rgb(245_158_11/0.22),transparent_70deg)]" />
+    </div>
+
+    <div className="absolute inset-x-8 inset-y-5">
+      <svg className="absolute inset-0 size-full overflow-visible">
+        {nodes.map((node) => (
+          <line
+            key={node.label}
+            x1="50%"
+            y1="50%"
+            x2={percent(node.x, MAP_WIDTH)}
+            y2={percent(node.y, MAP_HEIGHT)}
+            pathLength={1}
+            strokeDasharray={1}
+            strokeDashoffset={node.matched ? 0 : 1}
+            strokeWidth={1.5}
+            className="stroke-amber-500/80 transition-[stroke-dashoffset] duration-500 ease-out"
+          />
+        ))}
+      </svg>
+      {nodes.map((node) => (
+        <MapNode key={node.label} node={node} />
+      ))}
+      <Avatar className="absolute top-1/2 left-1/2 size-[26px] -translate-x-1/2 -translate-y-1/2 text-[15px]" />
+    </div>
+  </div>
+)
+
+const Composer = ({ draft }: { draft: string }) => (
+  <div className="flex items-center gap-2 border-t px-3 py-2.5">
+    <span className="flex h-10 min-w-0 flex-1 items-center rounded-full bg-muted px-4 text-sm">
+      {draft ? (
+        <span className="truncate">
+          {draft}
+          <span className="ml-px inline-block h-4 w-px translate-y-0.5 animate-caret bg-foreground" />
+        </span>
+      ) : (
+        <span className="text-muted-foreground">Message JournalBuddy</span>
+      )}
+    </span>
+    <span
+      className={cn(
+        "grid size-10 shrink-0 place-items-center rounded-full transition-colors duration-200",
+        draft
+          ? "bg-foreground text-background"
+          : "bg-muted text-muted-foreground"
+      )}
+    >
+      <ArrowUp className="size-4" />
+    </span>
   </div>
 )
 
@@ -147,7 +189,7 @@ export const MemoryDemo = () => {
     >
       <div
         aria-hidden="true"
-        className="flex h-[400px] min-w-0 flex-[1_1_340px] flex-col overflow-hidden rounded-2xl border bg-card shadow-lg shadow-black/5"
+        className="flex h-[400px] min-w-0 flex-[2_1_340px] flex-col overflow-hidden rounded-2xl border bg-card shadow-lg shadow-black/5"
       >
         <div className="flex items-center gap-2.5 border-b px-4 py-3">
           <Avatar className="size-8 text-xl" />
@@ -186,27 +228,20 @@ export const MemoryDemo = () => {
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2 border-t px-3 py-2.5">
-          <span className="flex h-10 flex-1 items-center rounded-full bg-muted px-4 text-sm text-muted-foreground">
-            Message JournalBuddy
-          </span>
-          <span className="grid size-10 place-items-center rounded-full bg-foreground text-background">
-            <ArrowUp className="size-4" />
-          </span>
-        </div>
+        <Composer draft={frame.draft} />
       </div>
 
       <div
         aria-hidden="true"
-        className="flex h-[400px] max-w-full flex-[0_0_260px] flex-col overflow-hidden rounded-2xl border bg-amber-50/50 dark:bg-amber-950/10"
+        className="flex h-[400px] min-w-0 flex-[1_1_260px] flex-col overflow-hidden rounded-2xl border bg-amber-50/50 shadow-lg shadow-black/5 dark:bg-amber-950/10"
       >
-        <div className="flex justify-between px-4 py-3 text-xs font-medium text-muted-foreground">
+        <div className="relative z-10 flex justify-between px-4 py-3 text-xs font-medium text-muted-foreground">
           <span>Memory</span>
           <span className="font-mono text-amber-700 dark:text-amber-400">
             {frame.mapStatus}
           </span>
         </div>
-        <MemoryMap nodes={frame.nodes} />
+        <MemoryMap nodes={frame.nodes} scanning={frame.scanning} />
       </div>
     </div>
   )

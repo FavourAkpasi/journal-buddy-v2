@@ -6,6 +6,7 @@ import {
   renderWithProviders,
   screen,
   waitFor,
+  within,
 } from "@tests/integration"
 
 import { login, resendConfirmation, signInWithGoogle, signup } from "../actions"
@@ -19,11 +20,15 @@ vi.mock("../actions", () => ({
   resendConfirmation: vi.fn(),
 }))
 
+// Both tab panels stay mounted (the hidden one is aria-hidden), so look
+// fields up in the one that's showing.
+const panel = () => within(screen.getByRole("tabpanel"))
+
 const fillLogin = async (
   user: ReturnType<typeof renderWithProviders>["user"]
 ) => {
-  await user.type(screen.getByLabelText("Email"), "ada@example.com")
-  await user.type(screen.getByLabelText("Password"), "secret123")
+  await user.type(panel().getByLabelText("Email"), "ada@example.com")
+  await user.type(panel().getByLabelText("Password"), "secret123")
 }
 
 describe("AuthCard", () => {
@@ -69,11 +74,49 @@ describe("AuthCard", () => {
 
   it("logs in when Enter is pressed in the password field", async () => {
     const { user } = renderWithProviders(<AuthCard />)
-    await user.type(screen.getByLabelText("Email"), "ada@example.com")
-    await user.type(screen.getByLabelText("Password"), "secret123{Enter}")
+    await user.type(panel().getByLabelText("Email"), "ada@example.com")
+    await user.type(panel().getByLabelText("Password"), "secret123{Enter}")
 
     await waitFor(() => expect(login).toHaveBeenCalledTimes(1))
     expect(signInWithGoogle).not.toHaveBeenCalled()
+  })
+
+  it("keeps both forms mounted, hiding the inactive one from everyone", async () => {
+    const { user } = renderWithProviders(<AuthCard />)
+    const [loginPanel, signupPanel] = screen.getAllByRole("tabpanel", {
+      hidden: true,
+    })
+    expect(signupPanel).toHaveAttribute("inert")
+    expect(signupPanel).toHaveAttribute("aria-hidden", "true")
+
+    await user.click(screen.getByRole("tab", { name: "Sign up" }))
+
+    expect(loginPanel).toHaveAttribute("inert")
+    expect(signupPanel).not.toHaveAttribute("inert")
+  })
+
+  it("switches to sign up from the login form's link", async () => {
+    const { user } = renderWithProviders(<AuthCard />)
+
+    await user.click(screen.getByRole("button", { name: "Create an account" }))
+
+    expect(screen.getByRole("tab", { name: "Sign up" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
+  })
+
+  it("carries the typed email across when switching tabs", async () => {
+    const { user } = renderWithProviders(<AuthCard />)
+    await user.type(panel().getByLabelText("Email"), "ada@example.com")
+
+    await user.click(screen.getByRole("tab", { name: "Sign up" }))
+    expect(panel().getByLabelText("Email")).toHaveValue("ada@example.com")
+
+    await user.clear(panel().getByLabelText("Email"))
+    await user.type(panel().getByLabelText("Email"), "grace@example.com")
+    await user.click(screen.getByRole("tab", { name: "Log in" }))
+    expect(panel().getByLabelText("Email")).toHaveValue("ada@example.com")
   })
 
   it("shows a Google sign-in error instead of spinning forever", async () => {
@@ -98,9 +141,9 @@ describe("AuthCard", () => {
       email = "ada@example.com"
     ) => {
       await user.click(screen.getByRole("tab", { name: "Sign up" }))
-      await user.type(screen.getByLabelText("Full name"), "Ada Lovelace")
-      await user.type(screen.getByLabelText("Email"), email)
-      await user.type(screen.getByLabelText("Password"), "secret123")
+      await user.type(panel().getByLabelText("Full name"), "Ada Lovelace")
+      await user.type(panel().getByLabelText("Email"), email)
+      await user.type(panel().getByLabelText("Password"), "secret123")
       await user.click(screen.getByRole("button", { name: "Create account" }))
     }
 
@@ -151,8 +194,8 @@ describe("AuthCard", () => {
         "aria-selected",
         "true"
       )
-      expect(screen.getByLabelText("Email")).toHaveValue("ada@example.com")
-      expect(screen.getByLabelText("Password")).toHaveValue("")
+      expect(panel().getByLabelText("Email")).toHaveValue("ada@example.com")
+      expect(panel().getByLabelText("Password")).toHaveValue("")
     })
 
     it("goes back to the login tab", async () => {

@@ -7,7 +7,7 @@
 export type DemoEntry = {
   label: string
   date: string
-  /** Position on the 260×320 memory map, in px. */
+  /** Position on the memory map, in MAP_WIDTH × MAP_HEIGHT units (scaled to fit). */
   x: number
   y: number
 }
@@ -16,7 +16,6 @@ export type Exchange = { question: string; answer: string; hits: number[] }
 
 export const MAP_WIDTH = 260
 export const MAP_HEIGHT = 320
-const CENTER = { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 }
 
 export const ENTRIES: DemoEntry[] = [
   { label: "Launch week", date: "Mar 4", x: 55, y: 45 },
@@ -52,10 +51,14 @@ export const EXCHANGES: Exchange[] = [
 
 export const TICK_MS = 50
 
-const QUESTION_AT = 200
-const SCAN_AT = 700
-const LOCK_AT = 2100
-const STREAM_AT = 2300
+/** When the composer starts filling with the question. */
+const TYPE_AT = 300
+const TYPE_CHAR_MS = 38
+/** The finished draft sits in the composer this long before it is sent. */
+const SEND_PAUSE = 400
+const SCAN_DELAY = 450
+const SCAN_MS = 1400
+const LOCK_TO_STREAM = 200
 const CHAR_MS = 18
 const RECEIPT_DELAY = 200
 const HOLD_MS = 2200
@@ -63,11 +66,18 @@ const SCAN_STEP_MS = 110
 /** How long the finished thread takes to fade out before it starts again. */
 export const CLEAR_MS = 900
 
-const answerDoneAt = (exchange: Exchange) =>
-  STREAM_AT + exchange.answer.length * CHAR_MS
+/** When each beat of an exchange happens, in ms from its start. */
+export const timelineFor = (exchange: Exchange) => {
+  const sendAt = TYPE_AT + exchange.question.length * TYPE_CHAR_MS + SEND_PAUSE
+  const scanAt = sendAt + SCAN_DELAY
+  const lockAt = scanAt + SCAN_MS
+  const streamAt = lockAt + LOCK_TO_STREAM
+  const doneAt = streamAt + exchange.answer.length * CHAR_MS
+  return { typeAt: TYPE_AT, sendAt, scanAt, lockAt, streamAt, doneAt }
+}
 
 export const exchangeLength = (exchange: Exchange) =>
-  answerDoneAt(exchange) + HOLD_MS
+  timelineFor(exchange).doneAt + HOLD_MS
 
 /** `step` is the exchange playing; `step === EXCHANGES.length` is the fade-out. */
 export type DemoState = { step: number; t: number }
@@ -77,7 +87,7 @@ export const START: DemoState = { step: 0, t: 0 }
 /** A still frame for visitors who prefer reduced motion: one full exchange. */
 export const STILL: DemoState = {
   step: 0,
-  t: answerDoneAt(EXCHANGES[0]) + RECEIPT_DELAY,
+  t: timelineFor(EXCHANGES[0]).doneAt + RECEIPT_DELAY,
 }
 
 export const advance = ({ step, t }: DemoState): DemoState => {
@@ -92,18 +102,15 @@ export const advance = ({ step, t }: DemoState): DemoState => {
 
 export type Message = { role: "user" | "assistant"; text: string }
 
-export type NodeFrame = DemoEntry & {
-  matched: boolean
-  scanning: boolean
-  /** The line from the centre to the entry; 0 while not matched. */
-  rayLength: number
-  rayAngle: number
-}
+export type NodeFrame = DemoEntry & { matched: boolean; scanning: boolean }
 
 export type Frame = {
   clearing: boolean
   status: string
   mapStatus: string
+  scanning: boolean
+  /** What is in the composer, being typed; "" once sent. */
+  draft: string
   /** Earlier exchanges, already complete. */
   history: Message[]
   question: string | null
@@ -113,21 +120,31 @@ export type Frame = {
   nodes: NodeFrame[]
 }
 
+const IDLE_STATUS = "Your companion · rename it in Settings"
+
 const toMessages = (exchange: Exchange): Message[] => [
   { role: "user", text: exchange.question },
   { role: "assistant", text: exchange.answer },
 ]
 
-const statusFor = (t: number, exchange: Exchange) => {
-  if (t >= SCAN_AT && t < LOCK_AT) return "Searching your entries…"
-  if (t >= STREAM_AT && t < answerDoneAt(exchange)) return "Typing…"
-  return "Your companion · rename it in Settings"
+type Timeline = ReturnType<typeof timelineFor>
+
+const statusFor = (t: number, times: Timeline) => {
+  if (t >= times.scanAt && t < times.lockAt) return "Searching your entries…"
+  if (t >= times.streamAt && t < times.doneAt) return "Typing…"
+  return IDLE_STATUS
 }
 
-const mapStatusFor = (t: number, exchange: Exchange) => {
-  if (t >= SCAN_AT && t < LOCK_AT) return "scanning"
-  if (t >= LOCK_AT) return `${exchange.hits.length} matched`
+const mapStatusFor = (t: number, times: Timeline, exchange: Exchange) => {
+  if (t >= times.scanAt && t < times.lockAt) return "scanning"
+  if (t >= times.lockAt) return `${exchange.hits.length} matched`
   return "idle"
+}
+
+const draftFor = (t: number, times: Timeline, exchange: Exchange) => {
+  if (t < times.typeAt || t >= times.sendAt) return ""
+  const typed = Math.floor((t - times.typeAt) / TYPE_CHAR_MS) + 1
+  return exchange.question.slice(0, typed)
 }
 
 export const frameAt = ({ step, t }: DemoState): Frame => {
@@ -139,8 +156,10 @@ export const frameAt = ({ step, t }: DemoState): Frame => {
   if (clearing) {
     return {
       clearing,
-      status: "Your companion · rename it in Settings",
+      status: IDLE_STATUS,
       mapStatus: "idle",
+      scanning: false,
+      draft: "",
       history,
       question: null,
       typing: false,
@@ -150,43 +169,37 @@ export const frameAt = ({ step, t }: DemoState): Frame => {
         ...entry,
         matched: false,
         scanning: false,
-        rayLength: 0,
-        rayAngle: 0,
       })),
     }
   }
 
-  const scanning = t >= SCAN_AT && t < LOCK_AT
-  const locked = t >= LOCK_AT
-  const scanIndex = Math.floor((t - SCAN_AT) / SCAN_STEP_MS) % ENTRIES.length
-  const doneAt = answerDoneAt(exchange)
-  const shownChars = Math.max(1, Math.floor((t - STREAM_AT) / CHAR_MS))
+  const times = timelineFor(exchange)
+  const scanning = t >= times.scanAt && t < times.lockAt
+  const locked = t >= times.lockAt
+  const scanIndex =
+    Math.floor((t - times.scanAt) / SCAN_STEP_MS) % ENTRIES.length
+  const shownChars = Math.max(1, Math.floor((t - times.streamAt) / CHAR_MS))
 
   return {
     clearing,
-    status: statusFor(t, exchange),
-    mapStatus: mapStatusFor(t, exchange),
+    status: statusFor(t, times),
+    mapStatus: mapStatusFor(t, times, exchange),
+    scanning,
+    draft: draftFor(t, times, exchange),
     history,
-    question: t >= QUESTION_AT ? exchange.question : null,
-    typing: t >= SCAN_AT && t < STREAM_AT,
-    answer: t >= STREAM_AT ? exchange.answer.slice(0, shownChars) : null,
+    question: t >= times.sendAt ? exchange.question : null,
+    typing: t >= times.scanAt && t < times.streamAt,
+    answer: t >= times.streamAt ? exchange.answer.slice(0, shownChars) : null,
     receipt:
-      t >= doneAt + RECEIPT_DELAY
+      t >= times.doneAt + RECEIPT_DELAY
         ? `Remembered ${exchange.hits
             .map((i) => `${ENTRIES[i].label} (${ENTRIES[i].date})`)
             .join(", ")}`
         : null,
-    nodes: ENTRIES.map((entry, i) => {
-      const matched = locked && exchange.hits.includes(i)
-      const dx = entry.x - CENTER.x
-      const dy = entry.y - CENTER.y
-      return {
-        ...entry,
-        matched,
-        scanning: scanning && i === scanIndex,
-        rayLength: matched ? Math.round(Math.hypot(dx, dy) - 8) : 0,
-        rayAngle: Math.round((Math.atan2(dy, dx) * 180) / Math.PI),
-      }
-    }),
+    nodes: ENTRIES.map((entry, i) => ({
+      ...entry,
+      matched: locked && exchange.hits.includes(i),
+      scanning: scanning && i === scanIndex,
+    })),
   }
 }

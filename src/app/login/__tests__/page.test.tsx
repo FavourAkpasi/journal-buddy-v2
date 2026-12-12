@@ -19,8 +19,12 @@ describe("LoginPage", () => {
     renderWithProviders(<LoginPage />)
 
     expect(
-      screen.getByRole("heading", { level: 1, name: /A journal that/ })
+      screen.getByRole("heading", {
+        level: 1,
+        name: "A journal that remembers.",
+      })
     ).toBeInTheDocument()
+    expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument()
     expect(
       screen.getByRole("img", { name: /Example conversation/ })
     ).toBeInTheDocument()
