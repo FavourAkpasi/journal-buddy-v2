@@ -64,15 +64,19 @@ describe("updateSession", () => {
     expect(getUser).not.toHaveBeenCalled()
   })
 
-  it("passes a refreshed session's cookies on to the browser", async () => {
+  it("passes a refreshed session's cookies and no-cache headers on to the browser", async () => {
     withUser("user-1", (cookies) =>
-      cookies.setAll?.([
-        { name: "sb-token", value: "fresh", options: { path: "/" } },
-      ])
+      cookies.setAll?.(
+        [{ name: "sb-token", value: "fresh", options: { path: "/" } }],
+        { "Cache-Control": "private, no-cache, no-store, must-revalidate" }
+      )
     )
 
     const res = await updateSession(request("/entries"))
 
     expect(res.cookies.get("sb-token")?.value).toBe("fresh")
+    expect(res.headers.get("cache-control")).toBe(
+      "private, no-cache, no-store, must-revalidate"
+    )
   })
 })
