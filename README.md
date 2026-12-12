@@ -4,7 +4,7 @@ An AI journaling companion. Write journal entries in a rich-text editor, then
 talk them through with an AI that remembers what you've written: every entry is
 embedded, so the chat can answer with context from your past entries.
 
-**Live:** [journal-buddy-v2.vercel.app](https://journal-buddy-v2.vercel.app)
+**Live:** [journalbuddy.akpasi.com](https://journalbuddy.akpasi.com)
 
 ## Features
 
@@ -180,6 +180,10 @@ deploy. Pushes to `main` go to production and every pull request gets a
 preview. `NEXT_PUBLIC_*` values are baked in at build time, so redeploy after
 changing them. Add the production and preview URLs to Supabase's redirect URLs
 (step 2 above).
+
+Free Supabase projects pause after a week without activity, so a daily
+[Vercel Schedule](https://vercel.com/docs/schedules) (`vercel.json`) runs one
+small query to keep the database awake.
 
 ## Contributing
 

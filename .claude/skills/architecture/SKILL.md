@@ -24,7 +24,8 @@ Auth) and Google Gemini via the Vercel AI SDK.
 | `/inspirations`                       | `(dashboard)/inspirations/*`                                                | `generateInspirations` → 3 personalised prompts                                                             |
 | `/profile`                            | `(dashboard)/profile/*`                                                     | Name / age / hobbies → `profiles.preferences`                                                               |
 | `/settings`                           | `(dashboard)/settings/{page,settings-view,ai-preferences-form,actions}.tsx` | Theme (next-themes); AI name + proactive mode → `updateAiPreferences`                                       |
-| `POST /api/chat`                      | `src/app/api/chat/route.ts`                                                 | The only route handler — RAG + generation                                                                   |
+| `POST /api/chat`                      | `src/app/api/chat/route.ts`                                                 | Route handler — RAG + generation                                                                            |
+| `POST /api/keep-alive`                | `src/app/api/keep-alive/route.ts`                                           | Private Vercel Schedule target — daily database ping (see below)                                            |
 
 `(dashboard)/layout.tsx` wraps every signed-in page in the sidebar shell
 (`src/components/app-sidebar.tsx`).
@@ -129,6 +130,16 @@ prompt (`useEffectEvent` + a ref, so Strict Mode doesn't send it twice).
 The user's messages render as text; the AI's as Markdown through
 `@/components/markdown` (no raw HTML, no images). The system prompt asks for
 light Markdown.
+
+## Keep-alive
+
+Free Supabase projects pause after a week of inactivity. The static Vercel
+Schedule `supabase-keep-alive` in `vercel.json` runs daily at 06:00 UTC and
+invokes `src/app/api/keep-alive/route.ts` privately (`schedule/v1beta`
+trigger, `handleSchedule` from `@vercel/schedules`). It calls `pingDatabase`
+(`src/lib/supabase/keep-alive.ts`): an anon, session-less head-only count on
+`profiles` that reads no rows under RLS. Failures go to `reportError` and fail
+the run. The route is excluded from the `proxy.ts` matcher.
 
 ## Re-embedding (backfill)
 
