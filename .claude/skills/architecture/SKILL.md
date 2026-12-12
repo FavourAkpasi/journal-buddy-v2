@@ -51,6 +51,9 @@ width. Motion uses the `animate-*` keyframes and the `bg-grid` utility in
   `getClaims()` refreshes the Supabase session cookie when it's about to
   expire, and **redirects any signed-out request to `/login`** unless the path
   starts with `/login` or `/auth`. Static assets are excluded by the matcher.
+  Its `setAll` also copies the cache headers `@supabase/ssr` (0.10+) passes
+  (`Cache-Control: private, no-store…`) onto the response, so a CDN never
+  caches a response that sets auth cookies.
 - **Who's signed in:** `getAuthUser()` (`src/lib/supabase/auth.ts`) →
   `{ id, email, user_metadata }` from the verified access token
   (`auth.getClaims()`), wrapped in React `cache` so the dashboard layout and the
