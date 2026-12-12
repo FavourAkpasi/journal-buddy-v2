@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server"
 import { generateText } from "ai"
 import { google } from "@ai-sdk/google"
 import { embedQuery } from "@/lib/ai/embeddings"
+import { PRIVATE_TELEMETRY } from "@/lib/ai/telemetry"
 import { buildSystemPrompt } from "@/lib/ai/system-prompt"
 import { resolveAiPreferences } from "@/lib/ai-preferences"
 import { readPreferences } from "@/lib/supabase/preferences"
@@ -95,8 +96,9 @@ export async function POST(req: Request) {
   try {
     const { text: assistantMessage } = await generateText({
       model: google("gemini-2.5-flash"),
-      system: systemPrompt,
+      instructions: systemPrompt,
       prompt: userMessage,
+      telemetry: PRIVATE_TELEMETRY,
     })
 
     // Save assistant message if not private

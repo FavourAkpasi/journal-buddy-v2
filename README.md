@@ -23,14 +23,14 @@ embedded, so the chat can answer with context from your past entries.
 
 ## Tech stack
 
-| Area          | Tools                                                                         |
-| ------------- | ----------------------------------------------------------------------------- |
-| App           | Next.js 16 (App Router), React 19, TypeScript                                 |
-| Data and auth | Supabase: Postgres, pgvector, Auth, row-level security                        |
-| AI            | Vercel AI SDK with Google Gemini (`gemini-2.5-flash`, `gemini-embedding-001`) |
-| UI            | Tailwind CSS v4, shadcn/ui, Tiptap, react-hook-form + zod                     |
-| Quality       | Vitest, Testing Library, PGlite (schema tests), ESLint, Prettier              |
-| Operations    | Vercel, Sentry, Vercel Speed Insights, GitHub Actions                         |
+| Area          | Tools                                                                           |
+| ------------- | ------------------------------------------------------------------------------- |
+| App           | Next.js 16 (App Router), React 19, TypeScript                                   |
+| Data and auth | Supabase: Postgres, pgvector, Auth, row-level security                          |
+| AI            | Vercel AI SDK 7 with Google Gemini (`gemini-2.5-flash`, `gemini-embedding-001`) |
+| UI            | Tailwind CSS v4, shadcn/ui, Tiptap, react-hook-form + zod                       |
+| Quality       | Vitest, Testing Library, PGlite (schema tests), ESLint, Prettier                |
+| Operations    | Vercel, Sentry, Vercel Speed Insights, GitHub Actions                           |
 
 ## How it works
 

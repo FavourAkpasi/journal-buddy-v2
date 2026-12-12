@@ -47,8 +47,11 @@ Add shadcn/ui components with `npx shadcn@latest add <name>` — they land in
 - **Supabase** — Postgres + pgvector + Auth (email/password and Google OAuth),
   via `@supabase/ssr`. Schema, RLS policies, signup trigger and the
   `match_documents` vector search live in `supabase/schema.sql`.
-- **Vercel AI SDK v5** + `@ai-sdk/google` (Gemini) for chat (`generateText`),
-  inspirations (`generateObject` + zod) and embeddings (`embed`).
+- **Vercel AI SDK v7** + `@ai-sdk/google` (Gemini) for chat (`generateText`),
+  inspirations (`generateText` + `Output.object` with a zod schema) and
+  embeddings (`embed`). v7 is ESM-only and needs Node 22+; check APIs against
+  `node_modules/ai/docs/` (e.g. the system prompt is `instructions`, not
+  `system`; `generateObject` is deprecated).
 - **UI** — Tailwind CSS v4, shadcn/ui, Tiptap editor (`src/components/editor.tsx`),
   `next-themes`, Sonner toasts, react-hook-form + zod for forms.
 - **Observability** — Sentry (`@sentry/nextjs`) + Vercel Speed Insights.
@@ -84,7 +87,10 @@ data flows through the app.
   `GOOGLE_GENERATIVE_AI_API_KEY` and `SENTRY_AUTH_TOKEN` are server/build only.
   Document every new var in `.env.example`.
 - **Journal content is sensitive**: never log entry or message content, never
-  send it to Sentry (`sendDefaultPii: false`, replays mask all text).
+  send it to Sentry (`sendDefaultPii: false`, replays mask all text). Every AI
+  SDK call passes `telemetry: PRIVATE_TELEMETRY` (`@/lib/ai/telemetry`): v7
+  emits telemetry by default, and this makes the SDK strip prompts and replies
+  before Sentry sees them.
 - **Never render stored or generated text as raw HTML.** The user's chat
   messages and entry excerpts render as text. The AI's replies render as
   Markdown through `Markdown` (`@/components/markdown`): no raw HTML, unsafe
@@ -189,11 +195,7 @@ data flows through the app.
 
 - `npm audit` should stay at 0. Prefer updating within the current major
   (`npm update --save`); a major upgrade gets its own PR.
-- `package.json` `overrides` pins `undici` to v6 under `@ai-sdk/provider-utils`:
-  AI SDK 5 depends on undici 5, whose `@fastify/busboy` has open advisories.
-  It only backs the SDK's URL-download fetch (same `Agent`/`fetch` API in v6).
-  Drop the override when upgrading to AI SDK 7.
-- It also pins `postcss-selector-parser` to `^6.1.6` under
+- `package.json` `overrides` pins `postcss-selector-parser` to `^6.1.6` under
   `@tailwindcss/typography`, which pins a vulnerable 6.0.10 exactly (build-time
   only). Drop it once typography depends on a fixed version.
 
@@ -232,7 +234,10 @@ protection.
   stack-frame variables or OAuth `code` param. v11 collects all of those **by
   default**; never loosen them — they'd ship journal content to Sentry.
 - AI agent tracing (`vercelAIIntegration`) is on by default with tracing and
-  records model/tokens/latency only. Logs (`Sentry.logger`) need no config.
+  records model/tokens/latency only (on AI SDK 7 it reads the native
+  `ai:telemetry` channel; `dataCollection.genAI` and each call's
+  `PRIVATE_TELEMETRY` both keep content out). Logs (`Sentry.logger`) need no
+  config.
 - Replays: 10% of sessions + 100% on error, all text masked, media blocked.
 - `next.config.ts` wraps the config with `withSentryConfig` (imported from
   `@sentry/nextjs/config`) for source-map upload, reading `SENTRY_ORG` /

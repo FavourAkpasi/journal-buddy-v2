@@ -1,6 +1,8 @@
 import { google } from "@ai-sdk/google"
 import { embed } from "ai"
 
+import { PRIVATE_TELEMETRY } from "./telemetry.ts"
+
 /**
  * The single source of truth for journal embeddings. Entries (create, update,
  * backfill) and chat queries MUST go through here so every vector lives in the
@@ -20,11 +22,12 @@ type EmbeddingTaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY"
 
 const embedText = async (value: string, taskType: EmbeddingTaskType) => {
   const { embedding } = await embed({
-    model: google.textEmbeddingModel(EMBEDDING_MODEL_ID),
+    model: google.embeddingModel(EMBEDDING_MODEL_ID),
     value,
     providerOptions: {
       google: { outputDimensionality: EMBEDDING_DIMENSIONS, taskType },
     },
+    telemetry: PRIVATE_TELEMETRY,
   })
 
   if (embedding.length !== EMBEDDING_DIMENSIONS) {
