@@ -165,8 +165,8 @@ type changes.
 ## Inspirations
 
 `generateInspirations` reads the profile + 3 most recent entry titles and calls
-`generateObject` with a zod schema of exactly 3 `{ title, description }`
-prompts.
+`generateText` with `output: Output.object(...)`: a zod schema of exactly 3
+`{ title, description }` prompts, read back from `result.output`.
 
 ## State
 

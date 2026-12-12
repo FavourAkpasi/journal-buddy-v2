@@ -12,7 +12,7 @@ import {
 
 vi.mock("ai", () => ({ embed: vi.fn() }))
 vi.mock("@ai-sdk/google", () => ({
-  google: { textEmbeddingModel: (id: string) => ({ modelId: id }) },
+  google: { embeddingModel: (id: string) => ({ modelId: id }) },
 }))
 
 const vector = (length = EMBEDDING_DIMENSIONS) =>
@@ -25,6 +25,7 @@ const lastCall = () =>
     providerOptions: {
       google: { outputDimensionality: number; taskType: string }
     }
+    telemetry: object
   }
 
 describe("embeddings", () => {
@@ -45,6 +46,7 @@ describe("embeddings", () => {
       providerOptions: {
         google: { outputDimensionality: 768, taskType: "RETRIEVAL_DOCUMENT" },
       },
+      telemetry: { recordInputs: false, recordOutputs: false },
     })
   })
 

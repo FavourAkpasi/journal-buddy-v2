@@ -1,10 +1,11 @@
 "use server"
 
+import { PRIVATE_TELEMETRY } from "@/lib/ai/telemetry"
 import { reportError } from "@/lib/report-error"
 import { getAuthUser } from "@/lib/supabase/auth"
 import { createClient } from "@/lib/supabase/server"
 import { google } from "@ai-sdk/google"
-import { generateObject } from "ai"
+import { generateText, Output } from "ai"
 import { z } from "zod"
 
 export async function generateInspirations() {
@@ -48,20 +49,19 @@ export async function generateInspirations() {
   })
 
   try {
-    const { object } = await generateObject({
+    const { output } = await generateText({
       model: google("gemini-2.5-flash"),
-
-      system:
+      instructions:
         "You are an empathetic, insightful journaling coach. Your goal is to help the user reflect deeply.",
-
-      schema: promptSchema,
+      output: Output.object({ schema: promptSchema }),
+      telemetry: PRIVATE_TELEMETRY,
       prompt: `Generate 3 unique and engaging journaling prompts for this user based on their profile and recent entries. 
             
             Context:
             ${context}`,
     })
 
-    return { prompts: (object as z.infer<typeof promptSchema>).prompts }
+    return { prompts: output.prompts }
   } catch (error) {
     reportError(error, { action: "inspirations.generate" })
     return { error: "Failed to generate inspirations" }

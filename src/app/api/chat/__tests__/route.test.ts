@@ -40,14 +40,33 @@ const useSupabase = (options?: Parameters<typeof createSupabaseMock>[0]) => {
   return supabase
 }
 
-const systemPrompt = () =>
-  (vi.mocked(generateText).mock.calls[0][0] as { system: string }).system
+const generateCall = () =>
+  vi.mocked(generateText).mock.calls[0][0] as unknown as {
+    instructions: string
+    prompt: string
+    telemetry: object
+  }
+
+const systemPrompt = () => generateCall().instructions
 
 describe("POST /api/chat", () => {
   beforeEach(() => {
     vi.mocked(reportError).mockClear()
     vi.mocked(embedQuery).mockResolvedValue([0.1, 0.2])
     vi.mocked(generateText).mockResolvedValue({ text: "Sounds hard." } as never)
+  })
+
+  it("sends the system prompt as instructions and never records content", async () => {
+    useSupabase()
+
+    await POST(chatRequest())
+
+    expect(generateCall().prompt).toBe("How have I been feeling?")
+    expect(systemPrompt()).toEqual(expect.any(String))
+    expect(generateCall().telemetry).toEqual({
+      recordInputs: false,
+      recordOutputs: false,
+    })
   })
 
   it("returns 401 for signed-out users", async () => {
