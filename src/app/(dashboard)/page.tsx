@@ -1,4 +1,4 @@
-import { NewEntryForm } from './new-entry-form'
+import { NewEntryForm } from "./new-entry-form"
 
 export default function DashboardPage() {
   return (

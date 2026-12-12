@@ -19,7 +19,10 @@ export const cleanAiName = (name: string) => name.replace(/\s+/g, " ").trim()
 export const aiPreferencesSchema = z.object({
   aiName: z
     .string()
-    .refine((name) => cleanAiName(name).length > 0, "Give your companion a name.")
+    .refine(
+      (name) => cleanAiName(name).length > 0,
+      "Give your companion a name."
+    )
     .refine(
       (name) => cleanAiName(name).length <= MAX_AI_NAME_LENGTH,
       `Keep the name under ${MAX_AI_NAME_LENGTH} characters.`
@@ -38,8 +41,9 @@ export const resolveAiPreferences = (
   preferences: ProfilePreferences | null | undefined
 ): AiPreferences => {
   const stored = { aiName: preferences?.ai_name ?? "", proactiveMode: true }
-  const nameIsValid =
-    aiPreferencesSchema.shape.aiName.safeParse(stored.aiName).success
+  const nameIsValid = aiPreferencesSchema.shape.aiName.safeParse(
+    stored.aiName
+  ).success
   return {
     aiName: nameIsValid ? cleanAiName(stored.aiName) : DEFAULT_AI_NAME,
     proactiveMode: preferences?.proactive_mode ?? true,

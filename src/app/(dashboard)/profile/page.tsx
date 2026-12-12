@@ -17,10 +17,7 @@ const Stat = ({ label, value }: StatProps) => (
 )
 
 const ProfilePage = async () => {
-  const [supabase, user] = await Promise.all([
-    createClient(),
-    getAuthUser(),
-  ])
+  const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
 
   if (!user) {
     redirect("/login")

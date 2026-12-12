@@ -3,3 +3,6 @@ node_modules/
 coverage/
 package-lock.json
 supabase/
+
+# shadcn-generated primitives keep their upstream style (see CLAUDE.md)
+src/components/ui/

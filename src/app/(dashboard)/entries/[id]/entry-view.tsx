@@ -57,7 +57,7 @@ export const EntryView = ({ entry }: EntryViewProps) => (
       </CardHeader>
       <CardContent>
         <div
-          className="prose prose-sm dark:prose-invert max-w-none"
+          className="prose prose-sm max-w-none dark:prose-invert"
           dangerouslySetInnerHTML={{ __html: sanitizeEntryHtml(entry.content) }}
         />
       </CardContent>
