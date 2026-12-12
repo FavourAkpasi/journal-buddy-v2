@@ -12,7 +12,7 @@ Auth) and Google Gemini via the Vercel AI SDK.
 
 | Route                                 | Files                                                                       | Notes                                                                                                       |
 | ------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `/login`                              | `src/app/login/{page,actions}.ts(x)`                                        | Email/password (`login`, `signup`) + `signInWithGoogle` (OAuth)                                             |
+| `/login`                              | `src/app/login/{page,auth-card,memory-demo,actions}.ts(x)`                  | Landing page: pitch + scripted `MemoryDemo` + `AuthCard` (email/password, `signInWithGoogle`)               |
 | `/auth/callback`                      | `src/app/auth/callback/route.ts`                                            | PKCE: exchanges the OAuth/email `code` for a session → safe `next`                                          |
 | `/auth/confirm`                       | `src/app/auth/confirm/route.ts`                                             | Email `token_hash` → `verifyOtp` → safe `next` (works on any device)                                        |
 | `/auth/auth-code-error`               | `src/app/auth/auth-code-error/page.tsx`                                     | Where both auth routes send a failed or expired link                                                        |
@@ -26,6 +26,20 @@ Auth) and Google Gemini via the Vercel AI SDK.
 | `/settings`                           | `(dashboard)/settings/{page,settings-view,ai-preferences-form,actions}.tsx` | Theme (next-themes); AI name + proactive mode → `updateAiPreferences`                                       |
 | `POST /api/chat`                      | `src/app/api/chat/route.ts`                                                 | Route handler — RAG + generation                                                                            |
 | `POST /api/keep-alive`                | `src/app/api/keep-alive/route.ts`                                           | Private Vercel Schedule target — daily database ping (see below)                                            |
+
+`/login` is also the public landing page. `page.tsx` is a Server Component
+laying out the pitch (its verb cycles in `RotatingWord`), a `ThemeSwitcher`
+(`src/components/theme-switcher.tsx`), `AuthCard` and `MemoryDemo`.
+`AuthCard` has one `react-hook-form` form per tab; both panels stay mounted in
+one grid cell (the hidden one `inert`) so the card never changes height, and a
+sent sign-up swaps in `CheckEmail`. `MemoryDemo` is a scripted, looping chat +
+memory map that never touches real data or the AI. Its timeline is pure
+(`memory-demo-script.ts`: `advance` ticks the clock, `frameAt` derives what to
+draw, `timelineFor` gives each beat's time). Map positions are in
+`MAP_WIDTH × MAP_HEIGHT` units rendered as percentages, so it scales to any
+width. Motion uses the `animate-*` keyframes and the `bg-grid` utility in
+`globals.css`, and honours `prefers-reduced-motion` via
+`usePrefersReducedMotion` (a still frame, `motion-reduce:` classes).
 
 `(dashboard)/layout.tsx` wraps every signed-in page in the sidebar shell
 (`src/components/app-sidebar.tsx`).

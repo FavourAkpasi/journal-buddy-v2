@@ -1,298 +1,109 @@
-"use client"
+import type { Metadata } from "next"
+import { Instrument_Serif } from "next/font/google"
+import { ArrowUpRight } from "lucide-react"
 
-import { useState } from "react"
-import { useForm } from "react-hook-form"
-import { unstable_rethrow } from "next/navigation"
-import { zodResolver } from "@hookform/resolvers/zod"
-import * as z from "zod"
-import { login, signup, signInWithGoogle } from "./actions"
-import { CheckEmail } from "./check-email"
-import { LoadingButton } from "@/components/loading-button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { toast } from "sonner"
+import { ThemeSwitcher } from "@/components/theme-switcher"
+import { cn } from "@/lib/utils"
 
-const authSchema = z.object({
-  email: z.string().email({ message: "Invalid email address" }),
-  password: z
-    .string()
-    .min(6, { message: "Password must be at least 6 characters" }),
-  fullName: z.string().optional(),
+import { AuthCard } from "./auth-card"
+import { MemoryDemo } from "./memory-demo"
+import { RotatingWord } from "./rotating-word"
+
+const instrumentSerif = Instrument_Serif({
+  weight: "400",
+  style: ["normal", "italic"],
+  subsets: ["latin"],
+  variable: "--font-instrument-serif",
 })
 
-type AuthFormValues = z.infer<typeof authSchema>
-
-type AuthTab = "login" | "signup"
-
-const LoginPage = () => {
-  const [tab, setTab] = useState<AuthTab>("login")
-  // The address a confirmation email was just sent to; while set, the page
-  // shows the "check your email" screen instead of the forms.
-  const [sentTo, setSentTo] = useState<string | null>(null)
-  // Which request is in flight. Every auth button is disabled while any one is,
-  // and only the clicked one shows a spinner.
-  const [pending, setPending] = useState<"login" | "signup" | "google" | null>(
-    null
-  )
-
-  const run = async (
-    action: "login" | "signup" | "google",
-    request: () => Promise<void>
-  ) => {
-    setPending(action)
-    let redirecting = false
-    try {
-      await request()
-    } catch (error) {
-      // A successful login/OAuth start redirects: Next rejects the action
-      // with a redirect error that it must handle itself. Re-throw it and
-      // keep the spinner while the page navigates away.
-      redirecting = true
-      unstable_rethrow(error)
-      redirecting = false
-      toast.error("Something went wrong. Please try again.")
-    } finally {
-      if (!redirecting) setPending(null)
-    }
-  }
-
-  const form = useForm<AuthFormValues>({
-    resolver: zodResolver(authSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-      fullName: "",
-    },
-  })
-
-  const onLogin = (data: AuthFormValues) =>
-    run("login", async () => {
-      const formData = new FormData()
-      formData.append("email", data.email)
-      formData.append("password", data.password)
-
-      const result = await login(formData)
-      if (result?.error) {
-        toast.error(result.error)
-      }
-    })
-
-  const onSignup = (data: AuthFormValues) =>
-    run("signup", async () => {
-      const formData = new FormData()
-      formData.append("email", data.email)
-      formData.append("password", data.password)
-      if (data.fullName) {
-        formData.append("fullName", data.fullName)
-      }
-
-      const result = await signup(formData)
-      if (result?.error) {
-        toast.error(result.error)
-      } else if (result?.success) {
-        form.resetField("password")
-        setSentTo(data.email)
-      }
-    })
-
-  // On success the action redirects to Google, so this only returns on error.
-  const onGoogleLogin = () =>
-    run("google", async () => {
-      const result = await signInWithGoogle()
-      if (result?.error) {
-        toast.error(result.error)
-      }
-    })
-
-  const showForm = (next: AuthTab) => {
-    setSentTo(null)
-    setTab(next)
-  }
-
-  if (sentTo) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
-        <CheckEmail
-          email={sentTo}
-          onUseDifferentEmail={() => showForm("signup")}
-          onBackToLogin={() => showForm("login")}
-        />
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
-      <Tabs
-        value={tab}
-        onValueChange={(value) => setTab(value as AuthTab)}
-        className="w-full max-w-md"
-      >
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="login">Login</TabsTrigger>
-          <TabsTrigger value="signup">Sign Up</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="login">
-          <form onSubmit={form.handleSubmit(onLogin)} noValidate>
-            <Card>
-              <CardHeader>
-                <CardTitle>Login</CardTitle>
-                <CardDescription>
-                  Enter your email below to login to your account
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="m@example.com"
-                    {...form.register("email")}
-                  />
-                  {form.formState.errors.email && (
-                    <p className="text-sm text-red-500">
-                      {form.formState.errors.email.message}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    {...form.register("password")}
-                  />
-                  {form.formState.errors.password && (
-                    <p className="text-sm text-red-500">
-                      {form.formState.errors.password.message}
-                    </p>
-                  )}
-                </div>
-              </CardContent>
-              <CardFooter className="flex flex-col space-y-2">
-                <LoadingButton
-                  className="w-full"
-                  type="submit"
-                  loading={pending === "login"}
-                  disabled={pending !== null}
-                >
-                  Login
-                </LoadingButton>
-                <div className="relative">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t" />
-                  </div>
-                  <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-background px-2 text-muted-foreground">
-                      Or continue with
-                    </span>
-                  </div>
-                </div>
-                <LoadingButton
-                  variant="outline"
-                  className="w-full"
-                  type="button"
-                  onClick={onGoogleLogin}
-                  loading={pending === "google"}
-                  disabled={pending !== null}
-                  icon={
-                    <svg
-                      className="h-4 w-4"
-                      aria-hidden="true"
-                      focusable="false"
-                      data-prefix="fab"
-                      data-icon="google"
-                      role="img"
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 488 512"
-                    >
-                      <path
-                        fill="currentColor"
-                        d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"
-                      ></path>
-                    </svg>
-                  }
-                >
-                  Google
-                </LoadingButton>
-              </CardFooter>
-            </Card>
-          </form>
-        </TabsContent>
-
-        <TabsContent value="signup">
-          <form onSubmit={form.handleSubmit(onSignup)} noValidate>
-            <Card>
-              <CardHeader>
-                <CardTitle>Sign Up</CardTitle>
-                <CardDescription>
-                  Create a new account to start journaling
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="signup-name">Full Name</Label>
-                  <Input
-                    id="signup-name"
-                    placeholder="John Doe"
-                    {...form.register("fullName")}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="signup-email">Email</Label>
-                  <Input
-                    id="signup-email"
-                    type="email"
-                    placeholder="m@example.com"
-                    {...form.register("email")}
-                  />
-                  {form.formState.errors.email && (
-                    <p className="text-sm text-red-500">
-                      {form.formState.errors.email.message}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="signup-password">Password</Label>
-                  <Input
-                    id="signup-password"
-                    type="password"
-                    {...form.register("password")}
-                  />
-                  {form.formState.errors.password && (
-                    <p className="text-sm text-red-500">
-                      {form.formState.errors.password.message}
-                    </p>
-                  )}
-                </div>
-              </CardContent>
-              <CardFooter className="flex flex-col space-y-2">
-                <LoadingButton
-                  className="w-full"
-                  type="submit"
-                  loading={pending === "signup"}
-                  disabled={pending !== null}
-                >
-                  Sign Up
-                </LoadingButton>
-              </CardFooter>
-            </Card>
-          </form>
-        </TabsContent>
-      </Tabs>
-    </div>
-  )
+export const metadata: Metadata = {
+  title: "JournalBuddy · A journal that remembers",
+  description:
+    "An AI journaling companion. Write freely, then ask questions and get answers drawn from what you actually wrote.",
 }
+
+const Logo = () => (
+  <svg
+    viewBox="0 0 24 24"
+    className="size-7"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
+    <path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z" />
+    <path d="M8 7h6M8 11h4" />
+    <circle cx="17" cy="17" r="3" className="fill-amber-500" stroke="none" />
+  </svg>
+)
+
+const LoginPage = () => (
+  <div
+    className={cn(
+      instrumentSerif.variable,
+      "min-h-screen bg-background text-foreground"
+    )}
+  >
+    <div className="mx-auto flex min-h-screen max-w-7xl flex-col gap-10 px-5 py-8 sm:px-8 lg:px-12">
+      <header className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5 text-[17px] font-semibold">
+          <Logo />
+          JournalBuddy
+        </div>
+        <div className="flex items-center gap-3 sm:gap-4">
+          <a
+            href="https://github.com/FavourAkpasi/journal-buddy-v2"
+            className="flex items-center gap-1 text-sm hover:text-amber-700 dark:hover:text-amber-400"
+          >
+            <span className="sm:hidden">Code</span>
+            <span className="hidden sm:inline">View the code</span>
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </a>
+          <ThemeSwitcher />
+        </div>
+      </header>
+
+      <main className="grid flex-1 content-start items-start gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:content-center lg:gap-x-16">
+        <div className="flex flex-col gap-4 lg:col-start-1">
+          <span className="text-[13px] font-medium tracking-wider text-amber-800 uppercase dark:text-amber-400">
+            An AI journaling companion
+          </span>
+          <h1 className="font-serif text-5xl leading-none sm:text-6xl xl:text-7xl">
+            {/* The space before <br /> keeps "that remembers" apart for screen readers. */}
+            {"A journal that "}
+            <br />
+            <RotatingWord />
+          </h1>
+          <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
+            Text it like a friend. While it replies, it searches everything
+            you&apos;ve written and answers with the moments that fit.
+          </p>
+        </div>
+
+        <div className="w-full max-w-md justify-self-center lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-w-none lg:self-end">
+          <AuthCard />
+        </div>
+
+        <div className="lg:col-start-1">
+          <MemoryDemo />
+        </div>
+      </main>
+
+      <footer className="flex flex-wrap justify-between gap-3 text-[13px] text-muted-foreground">
+        <span>
+          Designed and built by{" "}
+          <a
+            href="https://www.akpasi.com"
+            className="text-foreground underline-offset-4 hover:underline"
+          >
+            Favour Akpasi
+          </a>
+        </span>
+        <span>Next.js · Supabase · pgvector · Gemini</span>
+      </footer>
+    </div>
+  </div>
+)
 
 export default LoginPage
