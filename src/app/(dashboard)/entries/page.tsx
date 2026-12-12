@@ -13,10 +13,7 @@ export const dynamic = "force-dynamic"
 const EXCERPT_LENGTH = 300
 
 const EntriesPage = async () => {
-  const [supabase, user] = await Promise.all([
-    createClient(),
-    getAuthUser(),
-  ])
+  const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
 
   if (!user) {
     redirect("/login")

@@ -15,10 +15,7 @@ import { createClient } from "@/lib/supabase/server"
 const SAVE_ERROR = "Couldn't save your preferences. Please try again."
 
 export const updateAiPreferences = async (input: AiPreferences) => {
-  const [supabase, user] = await Promise.all([
-    createClient(),
-    getAuthUser(),
-  ])
+  const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
 
   if (!user) {
     return { error: "Not authenticated" }

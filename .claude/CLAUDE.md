@@ -137,8 +137,9 @@ data flows through the app.
 ## Code style
 
 - Prettier (`.prettierrc`): no semicolons, double quotes, 2-space indent, 80
-  cols, trailing commas `es5`, Tailwind class sorting. Older files predate the
-  config — format the files you touch.
+  cols, trailing commas `es5`, Tailwind class sorting. CI runs `format:check`,
+  so run `npm run format` before pushing. `src/components/ui` is in
+  `.prettierignore` (see the shadcn exception below).
 - **Arrow functions over `function` declarations** for code we author, including
   page/layout default exports (`const Page = () => {}` + `export default Page`).
 - **Declare the prop type above the component and destructure inside**:
@@ -205,7 +206,7 @@ drop. Before committing: `npm run typecheck && npm run lint && npm run test`.
 
 `.github/workflows/ci.yml` runs on PRs and pushes to `main`:
 
-- `checks` — typecheck, lint, `test:coverage` (uploads coverage artifact).
+- `checks` — typecheck, lint, `format:check`, `test:coverage` (uploads coverage artifact).
 - `build` — `npm run build` with Sentry secrets (source-map upload skips when
   they're absent, e.g. forks).
 - `baseline` (PRs only) — coverage of the target branch, for the delta.
